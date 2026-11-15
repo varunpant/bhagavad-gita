@@ -16,6 +16,9 @@ Stages, each skippable so a caption tweak does not mean a twelve-minute rerun:
     --stills-only    capture and compose, no video
     --video-only     record the tour only
     --compose-only   just redraw the panels from what is already in raw/
+    --ipad           the 13" iPad set instead
+    --duo-outer      the iPhone Duo's closed screen, 1398x2034 (fold it first)
+    --duo-inner      the iPhone Duo's open screen, 2853x2007 (open it first)
 
 The capture itself lives in `app/Gita/GitaUITests/ScreenshotUITests.swift` —
 read that first if a panel is showing the wrong screen. The brand ramp is
@@ -24,7 +27,7 @@ drift from the icon.
 
 Two sizes worth knowing:
 
-  * iPhone 16 Pro Max is 1320x2868, and App Store Connect accepts that as 6.9".
+  * iPhone 18 Pro Max is 1320x2868, and App Store Connect accepts that as 6.9".
     The panels are composed at 1290x2796 anyway — the other accepted 6.9" size,
     and the one the rest of this repository's notes use — because the shot is
     inset in a frame, so it is scaled either way.
@@ -35,6 +38,8 @@ Two sizes worth knowing:
 from __future__ import annotations
 
 import argparse
+import base64
+import os
 import random
 import re
 import shutil
@@ -56,6 +61,10 @@ RAW = OUT / "raw"
 PANELS = OUT / "iphone-6.9"
 PANELS_65 = OUT / "iphone-6.5"
 PANELS_IPAD = OUT / "ipad-13"
+# The iPhone Duo's two screens are two separate screenshot sets in App Store
+# Connect, each its own size. Closed, it is a phone; open, it is a book.
+PANELS_DUO_OUTER = OUT / "duo-outer"
+PANELS_DUO_INNER = OUT / "duo-inner"
 VIDEO = OUT / "video"
 # Outside the repository on purpose: a test build of this app is about a
 # gigabyte, and the first version of this script put it under app/design/.
@@ -74,14 +83,20 @@ PANEL_65 = (1284, 2778)
 # the shot is placed rather than scaled.
 PANEL_IPAD = (2064, 2752)
 PREVIEW = (886, 1920)
+# The Duo's panels: the outer screen upright, the inner one on its side —
+# landscape is the open Duo's natural way up, and the two-page reader is the
+# picture the set exists to show.
+PANEL_DUO_OUTER = (1398, 2034)
+PANEL_DUO_INNER = (2853, 2007)
 # The iPad app preview. Same 0.75 aspect as the 13" simulator's portrait screen,
 # so the recording downscales with no crop and no letterbox — the same luck the
 # iPhone pair has.
 PREVIEW_IPAD = (1200, 1600)
 
 # The simulators to shoot on, newest runtime that has each.
-DEVICE = "iPhone 16 Pro Max"
-DEVICE_IPAD = "iPad Pro 13-inch (M4)"
+DEVICE = "iPhone 18 Pro Max"
+DEVICE_IPAD = "iPad Pro 13-inch (M5)"
+DEVICE_DUO = "iPhone Duo"
 
 SERIF_BOLD = "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
 SERIF = "/System/Library/Fonts/Supplemental/Georgia.ttf"
@@ -131,6 +146,13 @@ PANEL_GROUNDS = {
 }
 
 CARD_PANEL = ("5-card", "Share any verse\nas a card")
+
+# The open Duo leads with the book, so its first two captions say so. The rest
+# of the argument is the same as on every other set.
+DUO_INNER_CAPTIONS = {
+    "1-sanskrit": "Unfold it, and read\nthe Gita like a book",
+    "2-english": "The verse on one page,\nits meaning on the other",
+}
 
 # The preview's captions, one per beat of the tour, keyed by the name the tour
 # records in `tour-timeline.json`. The copy lives here rather than in the test so
@@ -198,10 +220,11 @@ def boot(udid: str, device: str = DEVICE) -> None:
     ])
 
 
-def xcodebuild(*arguments: str) -> None:
+def xcodebuild(*arguments: str, env: dict | None = None) -> None:
     command = ["xcodebuild", "-scheme", "Gita", "-derivedDataPath", str(DERIVED), *arguments]
     print("  " + " ".join(command[:6]) + " …")
-    result = subprocess.run(command, cwd=PROJECT, capture_output=True, text=True)
+    result = subprocess.run(command, cwd=PROJECT, capture_output=True, text=True,
+                            env={**os.environ, **(env or {})})
     if result.returncode != 0:
         tail = "\n".join(
             line for line in result.stdout.splitlines() if "error:" in line
@@ -212,17 +235,20 @@ def xcodebuild(*arguments: str) -> None:
 # ------------------------------------------------------------------- capturing
 
 
-def capture_stills(udid: str) -> None:
+def capture_stills(udid: str, landscape: bool = False) -> None:
     """All four screens in one run.
 
     Which theme each one is shot in is decided in the test itself, with
     `-forceTheme` — the app stores its own theme preference, so
     `simctl ui appearance` has no say once one has been written.
     """
-    print("capturing screens")
+    print("capturing screens" + (" in landscape" if landscape else ""))
+    # `TEST_RUNNER_` variables reach the test process with the prefix taken
+    # off; `ScreenshotUITests.setUp` turns the device to suit.
     xcodebuild("-destination", f"id={udid}", "test-without-building",
                *[f"-only-testing:GitaUITests/ScreenshotUITests/test{n}"
-                 for n in ("1Sanskrit", "2English", "3Search", "4Progress")])
+                 for n in ("1Sanskrit", "2English", "3Search", "4Progress")],
+               env={"TEST_RUNNER_GITA_ORIENTATION": "landscape" if landscape else "portrait"})
 
 
 def capture_card() -> None:
@@ -239,11 +265,12 @@ def capture_card() -> None:
         "-only-testing:GitaTests/ShareCardSampleTests", "test",
     ]
     result = subprocess.run(command, cwd=PROJECT, capture_output=True, text=True)
-    written = re.findall(r"CARD_WRITTEN (\S+\.png)", result.stdout)
-    english = [p for p in written if "english" in p]
+    # Read off the log rather than from the file it names: the file is in the
+    # test host's sandbox container, which macOS will not let a terminal open.
+    english = re.findall(r"CARD_PNG english ([A-Za-z0-9+/=]+)", result.stdout)
     if not english:
         raise SystemExit("error: the share card was not rendered\n" + result.stdout[-2000:])
-    shutil.copy(english[-1], RAW / "5-card.png")
+    (RAW / "5-card.png").write_bytes(base64.b64decode(english[-1]))
 
 
 def app_appears(movie: Path) -> float:
@@ -564,7 +591,9 @@ def scale(panel: Image.Image) -> float:
     are two thirds the size — a caption that looked like a headline becomes a
     label. Every one of them is multiplied through this instead.
     """
-    return panel.width / PANEL[0]
+    # The short side, so a landscape panel is not given type sized for a
+    # panel half again as wide. Upright panels are unchanged by it.
+    return min(panel.width, panel.height) / PANEL[0]
 
 
 def drop(panel: Image.Image, box: tuple[int, int, int, int], radius: int) -> None:
@@ -617,7 +646,7 @@ def caption(panel: Image.Image, text: str, ink: tuple = (0x63, 0x22, 0x06)) -> i
 
 def device_panel(shot: Image.Image, text: str, size: tuple[int, int] = PANEL,
                  across: float = 0.72, corner: float = 0.105,
-                 palette: tuple | None = None) -> Image.Image:
+                 palette: tuple | None = None, whole: bool = False) -> Image.Image:
     """A screenshot in a device, running off the bottom edge of the panel.
 
     `across` and `corner` are what make the same drawing work for a tablet: an
@@ -632,6 +661,16 @@ def device_panel(shot: Image.Image, text: str, size: tuple[int, int] = PANEL,
 
     width = int(size[0] * across)
     height = int(width * shot.height / shot.width)
+    if whole:
+        # A screen on its side is shown whole, centred in what is left under
+        # the caption. Running a landscape screen off the foot — right for a
+        # tall phone, whose top half is the point — cut the open Duo's two
+        # pages in half.
+        room = size[1] - top - int(80 * k)
+        if height > room:
+            height = room
+            width = int(height * shot.width / shot.height)
+        top += (size[1] - top - height) // 2 - int(20 * k)
     bezel, radius = int(16 * k), int(width * corner)
 
     left = (size[0] - width) // 2
@@ -651,7 +690,9 @@ def card_panel(card: Image.Image, text: str, size: tuple[int, int] = PANEL,
     panel = textured(size, top_colour, bottom_colour)
     top = caption(panel, text, ink=ink)
 
-    side = int(size[0] * 0.80)
+    # The square is sized to the space under the caption as well as to the
+    # width, or on a landscape panel it runs off the foot.
+    side = int(min(size[0] * 0.80, (size[1] - top) * 0.82))
     radius = int(side * 0.06)
     left = (size[0] - side) // 2
     top += (size[1] - top - side) // 2           # centred in what is left
@@ -695,6 +736,10 @@ def compose_ipad() -> None:
 
 
 def capture_ipad(udid: str) -> None:
+    capture_set(udid, "ipad")
+
+
+def capture_set(udid: str, folder: str, landscape: bool = False) -> None:
     """The same four screens, on a tablet, kept in their own folder.
 
     The tests write to `raw/<name>.png` whatever they are running on, so the two
@@ -713,16 +758,62 @@ def capture_ipad(udid: str) -> None:
         if shot.exists():
             shutil.copy2(shot, held / f"{name}.png")
 
-    shots = RAW / "ipad"
+    shots = RAW / folder
     shots.mkdir(parents=True, exist_ok=True)
     try:
-        capture_stills(udid)
+        capture_stills(udid, landscape=landscape)
         for name, _ in STILLS:
             (RAW / f"{name}.png").replace(shots / f"{name}.png")
     finally:
         for kept in held.iterdir():
             shutil.copy2(kept, RAW / kept.name)
         shutil.rmtree(held, ignore_errors=True)
+
+
+def upright(shot: Image.Image, landscape: bool, turn: int = 90) -> Image.Image:
+    """A landscape screen arrives as the portrait framebuffer it was drawn
+    into, turned on its side; stand it up the way the reader saw it.
+
+    Which way it is turned depends on how the panel is mounted in the device:
+    an iPhone's comes back a quarter turn one way, the open Duo's inner
+    screen the other — `turn` says which."""
+    if landscape and shot.height > shot.width:
+        return shot.rotate(turn, expand=True)
+    return shot
+
+
+def compose_duo(folder: str, out: Path, size: tuple[int, int], landscape: bool) -> None:
+    """One of the Duo's two sets, from its own captures.
+
+    The open screen is shown on its side in a landscape panel, a little
+    narrower across than the phone so the two-line caption has room above it;
+    its corners are rounder than an iPad's and squarer than a phone's.
+    """
+    shots = RAW / folder
+    if not (shots / "1-sanskrit.png").exists():
+        raise SystemExit(f"error: no captures in raw/{folder} — run --{folder} first")
+
+    out.mkdir(parents=True, exist_ok=True)
+    print(f"  {out.name}")
+    for name, text in STILLS:
+        source = shots / f"{name}.png"
+        if not source.exists():
+            raise SystemExit(f"error: {source.relative_to(ROOT)} is missing")
+        shot = upright(Image.open(source).convert("RGB"), landscape, turn=-90)
+        caption_text = DUO_INNER_CAPTIONS.get(name, text) if landscape else text
+        panel = device_panel(shot, caption_text, size,
+                             across=0.74 if landscape else 0.72,
+                             corner=0.05 if landscape else 0.09,
+                             palette=PANEL_GROUNDS[name], whole=landscape)
+        panel.save(out / f"{name}.png")
+        print(f"    {name}")
+
+    name, text = CARD_PANEL
+    card = RAW / "5-card.png"
+    if card.exists():
+        card_panel(Image.open(card).convert("RGB"), text, size,
+                   palette=PANEL_GROUNDS[name]).save(out / f"{name}.png")
+        print(f"    {name}")
 
 
 def compose() -> None:
@@ -769,6 +860,10 @@ def main() -> None:
                         help="rebuild preview.mp4 from the tour already recorded")
     parser.add_argument("--ipad", action="store_true",
                         help="shoot and compose the 13\" iPad panels instead")
+    parser.add_argument("--duo-outer", action="store_true",
+                        help="shoot the iPhone Duo's closed screen (fold it in the simulator first)")
+    parser.add_argument("--duo-inner", action="store_true",
+                        help="shoot the iPhone Duo's open screen (open it in the simulator first)")
     parser.add_argument("--ipad-video", action="store_true",
                         help="record the iPad app preview (1200x1600)")
     options = parser.parse_args()
@@ -779,6 +874,28 @@ def main() -> None:
         compose()
         if (RAW / "ipad" / "1-sanskrit.png").exists():
             compose_ipad()
+        if (RAW / "duo-outer" / "1-sanskrit.png").exists():
+            compose_duo("duo-outer", PANELS_DUO_OUTER, PANEL_DUO_OUTER, landscape=False)
+        if (RAW / "duo-inner" / "1-sanskrit.png").exists():
+            compose_duo("duo-inner", PANELS_DUO_INNER, PANEL_DUO_INNER, landscape=True)
+        return
+
+    if options.duo_outer or options.duo_inner:
+        inner = options.duo_inner
+        folder = "duo-inner" if inner else "duo-outer"
+        # The fold has no simctl command: the pose is set in the simulator's
+        # own window, and the script shoots whichever screen the app is on.
+        udid = simulator(DEVICE_DUO)
+        boot(udid, DEVICE_DUO)
+        if not options.skip_build:
+            print("building for testing")
+            xcodebuild("-destination", f"id={udid}", "build-for-testing")
+        capture_set(udid, folder, landscape=inner)
+        capture_card()
+        print("composing panels")
+        compose_duo(folder, PANELS_DUO_INNER if inner else PANELS_DUO_OUTER,
+                    PANEL_DUO_INNER if inner else PANEL_DUO_OUTER, landscape=inner)
+        print(f"\npanels -> {(PANELS_DUO_INNER if inner else PANELS_DUO_OUTER).relative_to(ROOT)}")
         return
 
     if options.captions_only:

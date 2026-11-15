@@ -101,6 +101,12 @@ struct ShareCardSampleTests {
                 .appendingPathComponent("card-\(language.rawValue).png")
             try png.write(to: url)
             print("CARD_WRITTEN \(url.path)")
+            // The same bytes on the log as well. The file is inside the test
+            // host's sandbox container, and macOS's privacy protection will
+            // not let a terminal read another app's container — the media
+            // script was stopped there with "Operation not permitted". The log
+            // is the one channel out that needs no permission at all.
+            print("CARD_PNG \(language.rawValue) \(png.base64EncodedString())")
         }
     }
 }

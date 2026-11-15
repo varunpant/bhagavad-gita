@@ -36,7 +36,12 @@ final class ScreenshotUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         #if os(iOS)
-        XCUIDevice.shared.orientation = .portrait
+        // Upright unless the media script asks for landscape — which it does
+        // for the open iPhone Duo, whose natural way up is on its side. Passed
+        // as `TEST_RUNNER_GITA_ORIENTATION`; xcodebuild strips the prefix.
+        let landscape = ProcessInfo.processInfo.environment["GITA_ORIENTATION"] == "landscape"
+        XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
+        if landscape { try await Task.sleep(for: .seconds(1)) }
         #endif
         try FileManager.default.createDirectory(
             at: Self.output, withIntermediateDirectories: true
@@ -55,7 +60,11 @@ final class ScreenshotUITests: XCTestCase {
         // white, and at carousel size none of it can be read. The size is a
         // real setting the reader has, not a mock-up — the same rule the
         // preview video's `-showWordByWord` follows.
-        if UIDevice.current.userInterfaceIdiom == .pad {
+        //
+        // The open iPhone Duo is the same case: a 951pt-wide screen, shot on
+        // its side, shrunk into a carousel card.
+        let landscape = ProcessInfo.processInfo.environment["GITA_ORIENTATION"] == "landscape"
+        if UIDevice.current.userInterfaceIdiom == .pad || landscape {
             app.launchArguments += ["-forceTextSize", "extraLarge"]
         }
         #endif
@@ -69,7 +78,7 @@ final class ScreenshotUITests: XCTestCase {
         // A beat for the last animation to settle. Screenshots taken mid-spring
         // catch panels half-open, which is worse than the two seconds it costs.
         Thread.sleep(forTimeInterval: 1.2)
-        let png = XCUIScreen.main.screenshot().pngRepresentation
+        let png = XCUIScreen.showing().screenshot().pngRepresentation
         try png.write(to: Self.output.appendingPathComponent("\(name).png"))
     }
 
@@ -455,7 +464,7 @@ final class LanguageCheckUITests: XCTestCase {
 
     private func capture(_ name: String) throws {
         Thread.sleep(forTimeInterval: 1.0)
-        try XCUIScreen.main.screenshot().pngRepresentation
+        try XCUIScreen.showing().screenshot().pngRepresentation
             .write(to: Self.output.appendingPathComponent("\(name).png"))
     }
 
@@ -751,7 +760,7 @@ final class ImmersiveLayoutCheckUITests: XCTestCase {
 
     private func capture(_ name: String) throws {
         Thread.sleep(forTimeInterval: 1.2)
-        try XCUIScreen.main.screenshot().pngRepresentation
+        try XCUIScreen.showing().screenshot().pngRepresentation
             .write(to: Self.output.appendingPathComponent("\(name).png"))
     }
 

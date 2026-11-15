@@ -161,6 +161,29 @@ attributed-string building or date formatting inside `body`. Precompute on load.
 `.safeAreaInset` for the progress rail, `@Entry` for custom environment keys.
 `GeometryReader` is a last resort — it breaks sizing and defeats laziness.
 
+## Layout across screens
+
+The reader picks its arrangement from **its own size**, never from the device —
+`Core/Design/ReaderLayout.swift`, a pure function with a table of every screen
+in `ReaderLayoutTests`. Landscape with room for two ~290pt pages reads as an
+open book (shloka on the leading page, everything else on the trailing one);
+everything else is the single column. Rotation, an iPhone Duo unfolding and a
+resized Mac window all reduce to "the size changed".
+
+- **iPhone Duo.** The open screen's hinge comes from
+  `GeometryProxy.reservedRegions(kind: .division)` (iOS 27.1), read on the
+  *pager* — never on a page, which moves while it is swiped — and the two pages
+  are laid either side of it. `UIScreen.main` reports the closed screen even
+  while the app is on the open one; do not use it.
+- **The pager snaps with `.viewAligned`, not `.paging`.** `.paging` steps by the
+  scroll view's full width, which in landscape includes the Dynamic Island's
+  inset while each page is only the safe-area width; the error grew page by
+  page until the reader stopped between two verses after a rotation.
+  `RotationUITests` checks where the page *is*, not just which verse the reader
+  thinks it is on.
+- Short screens (< 500pt tall) fold the header into the footer, and the rail's
+  rows tighten. The welcome goes side by side (`WelcomeColumns`).
+
 ## Data layer
 
 Two databases, per §4.2 — the split is not optional:

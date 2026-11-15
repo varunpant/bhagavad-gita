@@ -12,9 +12,11 @@ ground, the caption and the device frame.
 
 | Set | Canvas | Shot on | State |
 | --- | --- | --- | --- |
-| iPhone 6.9" | 1290 × 2796 | iPhone 16 Pro Max simulator | **built** — `iphone-6.9/` |
+| iPhone 6.9" | 1290 × 2796 | iPhone 18 Pro Max simulator | **built** — `iphone-6.9/` |
 | iPhone 6.5" | 1284 × 2778 | composed from the same captures | **built** — `iphone-6.5/` |
-| iPad 13" | 2064 × 2752 portrait | iPad Pro 13-inch (M4) simulator | **built** — `ipad-13/` |
+| iPad 13" | 2064 × 2752 portrait | iPad Pro 13-inch (M5) simulator | **built** — `ipad-13/` |
+| iPhone Duo, closed | 1398 × 2034 | iPhone Duo simulator, folded | **built** — `duo-outer/` |
+| iPhone Duo, open | 2853 × 2007 landscape | iPhone Duo simulator, open | **built** — `duo-inner/` |
 | Preview video | 886 × 1920, ≤30s | iPhone 16 Pro Max simulator | **built** — `video/preview.mp4` |
 | Mac | 2880 × 1800 | the Mac app's own window, composed | **not built** |
 
@@ -120,6 +122,29 @@ Not the phone's captures scaled: the layout genuinely differs — the progress
 panel goes to three chapter columns on a regular size class, and that different
 picture is the argument for the iPad edition.
 
+## iPhone Duo — two sets, one per screen
+
+App Store Connect treats the Duo's two screens as two screenshot sizes.
+Optional today; required from April 2027 for builds on the iOS 27.1 SDK.
+
+- **Closed** (`duo-outer/`) is a phone, and gets the phone's five panels shot on
+  its outer screen. The strip down the right edge is the system's own bar
+  column, which the closed Duo really shows; it is not cropped away.
+- **Open** (`duo-inner/`) leads with the reason the set exists: the reader as an
+  open book, the shloka on one page and its meaning on the other, laid around
+  the hinge. Shot on its side — the open Duo's natural way up — at
+  extra-large text, for the same reason the iPad is. The first two captions
+  are its own (`DUO_INNER_CAPTIONS`); the rest are the shared ones.
+
+The fold has no `simctl` command. Set the pose in Device Hub (the three
+buttons under the device: closed, book, open), then run the matching flag.
+In a UI test `XCUIScreen.main` is the *outer* screen even while the Duo is
+open, which is why captures go through `XCUIScreen.showing(app)`.
+
+The Duo's runtime is a separate download from the ordinary iOS one — build
+`24B91016s` for 27.2 — and an iPhone Duo device cannot be created on the
+plain runtime ("Incompatible device").
+
 ## Mac — not built
 
 Five panels planned: reader, contents beside the reader, search, progress, and
@@ -136,6 +161,8 @@ captures a Mac window yet — `make_appstore_media.py` drives simulators.
 .venv/bin/python tools/make_appstore_media.py                 # stills + video
 .venv/bin/python tools/make_appstore_media.py --stills-only
 .venv/bin/python tools/make_appstore_media.py --ipad          # the 13" set
+.venv/bin/python tools/make_appstore_media.py --duo-outer     # Duo, folded first
+.venv/bin/python tools/make_appstore_media.py --duo-inner     # Duo, opened first
 .venv/bin/python tools/make_appstore_media.py --compose-only  # redraw panels
 .venv/bin/python tools/make_appstore_media.py --captions-only # redraw the video's captions
 ```

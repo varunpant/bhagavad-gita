@@ -56,12 +56,18 @@ final class RotationUITests: XCTestCase {
                 .first { $0.isHittable }
             let screen = app.windows.firstMatch.frame
             let page = try XCTUnwrap(shloka, "no shloka on screen after turning to \(orientation.rawValue)")
-            if orientation.isPortrait {
-                XCTAssertEqual(page.frame.midX, screen.midX, accuracy: 24,
-                               "the page is off centre after turning to portrait")
+            // By the window's shape, not the orientation asked for: the open
+            // iPhone Duo's inner screen stays on its side whatever the test
+            // requests, and it is the shape that decides the layout.
+            if screen.height > screen.width {
+                // Against the footer's reference, which is centred in the same
+                // space the page is — not the window, which on a closed iPhone
+                // Duo includes a column the system keeps for its own bars.
+                XCTAssertEqual(page.frame.midX, reference.frame.midX, accuracy: 24,
+                               "the page is off centre in an upright window")
             } else {
                 XCTAssertLessThan(page.frame.midX, screen.midX,
-                                  "the shloka is not on the leading page after turning to landscape")
+                                  "the shloka is not on the leading page in a wide window")
                 XCTAssertGreaterThan(page.frame.minX, screen.minX - 1,
                                      "the page is cut off at the leading edge")
             }

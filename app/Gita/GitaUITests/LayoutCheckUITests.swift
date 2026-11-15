@@ -40,7 +40,7 @@ final class LayoutCheckUITests: XCTestCase {
         }
         Thread.sleep(forTimeInterval: 1.5)
         let device = UIDevice.current.name.replacingOccurrences(of: " ", with: "-")
-        try XCUIScreen.main.screenshot().pngRepresentation.write(
+        try XCUIScreen.showing().screenshot().pngRepresentation.write(
             to: Self.output.appendingPathComponent("check-\(device)-\(name).png"))
     }
 
