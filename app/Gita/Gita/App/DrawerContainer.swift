@@ -24,6 +24,13 @@ struct DrawerContainer<Content: View>: View {
 
     private let railWidth: CGFloat = 72
 
+    /// The rail's own height, so its rows can tighten when there is not room
+    /// for them. Nine rows of 52pt and the mark need about 490pt, and a phone
+    /// on its side has about 400 — at full height the gear and the mark were
+    /// pushed off the bottom of the screen.
+    @State private var railHeight: CGFloat = 0
+    private var railRowHeight: CGFloat { railHeight > 0 && railHeight < 520 ? 38 : 52 }
+
     private let content: Content
 
     init(@ViewBuilder content: () -> Content) {
@@ -170,7 +177,7 @@ struct DrawerContainer<Content: View>: View {
                     // in the column at the same optical size as the glyphs.
                     .font(.system(size: 20, weight: .light))
                     .foregroundStyle(.white)
-                    .frame(width: railWidth, height: 52)
+                    .frame(width: railWidth, height: railRowHeight)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -209,7 +216,7 @@ struct DrawerContainer<Content: View>: View {
                 Text(verbatim: "ग")
                     .font(.custom(Fonts.devanagari, size: 30).weight(.light))
                     .foregroundStyle(.white.opacity(0.95))
-                    .frame(width: railWidth, height: 52)
+                    .frame(width: railWidth, height: railRowHeight)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -218,6 +225,7 @@ struct DrawerContainer<Content: View>: View {
         }
         .frame(width: railWidth)
         .frame(maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { railHeight = $0 }
         // The gradient bleeds into the status bar and the home indicator; the
         // icons stay inside the safe area, or the top one collides with the clock.
         .background(Brand.gradient.ignoresSafeArea())
@@ -252,7 +260,7 @@ struct DrawerContainer<Content: View>: View {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .light))
                 .foregroundStyle(.white)
-                .frame(width: railWidth, height: 52)
+                .frame(width: railWidth, height: railRowHeight)
                 .background {
                     // A ring, not a fill: the rail is a saffron gradient, and a
                     // solid white block on it reads as a hole. Circular to match

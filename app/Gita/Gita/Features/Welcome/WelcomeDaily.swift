@@ -58,7 +58,7 @@ struct WelcomeDaily: View {
                 .frame(width: 36, height: 36)
                 .overlay {
                     Text(verbatim: "ग")
-                        .font(.custom(Fonts.devanagari, size: 22).weight(.light))
+                        .font(.custom(Fonts.devanagari, size: 22).weight(.regular))
                         .foregroundStyle(.white)
                 }
 
@@ -95,7 +95,7 @@ struct WelcomeDaily: View {
 
             Text(verbatim: isDevanagari ? WelcomeSample.shlokaSa : WelcomeSample.shlokaEn)
                 .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin,
-                              size: isDevanagari ? 17 : 15).weight(.light))
+                              size: isDevanagari ? 17 : 15).weight(.regular))
                 .lineSpacing(isDevanagari ? 9 : 6)
                 .foregroundStyle(.black)
                 .minimumScaleFactor(0.8)
@@ -103,7 +103,7 @@ struct WelcomeDaily: View {
             Spacer(minLength: 0)
 
             Text(verbatim: isDevanagari ? WelcomeSample.translationSa : WelcomeSample.translationEn)
-                .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin, size: 12).weight(.light))
+                .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin, size: 12).weight(.regular))
                 .lineSpacing(4)
                 .foregroundStyle(.black.opacity(0.6))
                 .lineLimit(2)
@@ -130,7 +130,7 @@ struct WelcomeDaily: View {
 
                 Text(verbatim: isDevanagari ? "६ दिन की लय · २३ दिन पढ़े"
                                             : "6 day streak · 23 days read")
-                    .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin, size: 12).weight(.light))
+                    .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin, size: 12).weight(.regular))
                     .foregroundStyle(.black.opacity(0.62))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -158,10 +158,10 @@ struct WelcomeDaily: View {
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 1) {
                 Text(verbatim: isDevanagari ? "१२%" : "12%")
-                    .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin, size: 22).weight(.light))
+                    .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin, size: 22).weight(.regular))
                     .foregroundStyle(.black)
                 Text(verbatim: isDevanagari ? "७०१ में से" : "of 701")
-                    .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin, size: 10).weight(.light))
+                    .font(.custom(isDevanagari ? Fonts.devanagari : Fonts.latin, size: 10).weight(.regular))
                     .foregroundStyle(.black.opacity(0.5))
             }
         }

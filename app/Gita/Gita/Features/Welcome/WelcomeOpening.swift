@@ -57,7 +57,7 @@ struct WelcomeOpening: View {
                  ? "सात सौ श्लोक — अनुवाद और भावार्थ सहित, बिना इंटरनेट के।"
                  : "All 700 verses, translated and explained. Always offline.")
                 .font(isDevanagari
-                      ? .custom(Fonts.devanagari, size: metrics.bodySize + 1).weight(.light)
+                      ? .custom(Fonts.devanagari, size: metrics.bodySize + 1).weight(.regular)
                       : .custom(Fonts.latin, size: metrics.bodySize))
                 .foregroundStyle(WelcomeInk.mute)
                 .lineSpacing(5)
@@ -107,7 +107,7 @@ struct WelcomeOpening: View {
     private var blessing: some View {
         VStack(spacing: 10) {
             Text(verbatim: "आ नो भद्राः क्रतवो यन्तु विश्वतः")
-                .font(.custom(Fonts.devanagari, size: metrics.roomy ? 30 : 23).weight(.light))
+                .font(.custom(Fonts.devanagari, size: metrics.roomy ? 30 : 23).weight(.regular))
                 .foregroundStyle(WelcomeInk.ink)
                 .lineSpacing(10)
                 .fixedSize(horizontal: false, vertical: true)

@@ -306,3 +306,51 @@ struct WelcomeMetrics: Equatable, Sendable {
     /// hard line cutting it.
     var artBleedHeight: CGFloat { max(0, size.height - artTop) }
 }
+
+// MARK: - Side by side
+
+/// The two columns of the guide on a short, wide screen — a phone on its side
+/// or the open iPhone Duo — or `nil` where the upright composition fits.
+///
+/// Wide means clearly landscape; short means less than the upright layout
+/// needs to stack words, art and controls. An iPad on its side is landscape
+/// but tall enough, and keeps the upright page centred on it.
+struct WelcomeColumns: Equatable, Sendable {
+    let size: CGSize
+    let leadingEdge: CGFloat
+    let trailingEdge: CGFloat
+    let gutter: CGFloat = 36
+
+    static let topMargin: CGFloat = 28
+    static let footMargin: CGFloat = 18
+
+    init?(size: CGSize, insets: EdgeInsets) {
+        guard size.width > size.height * 1.2, size.height < 760 else { return nil }
+        self.size = size
+        // Clear of the Dynamic Island and the rounded corners on whichever
+        // side they are, with the same breathing room the upright page gets.
+        leadingEdge = max(insets.leading, 0) + 32
+        trailingEdge = max(insets.trailing, 0) + 32
+    }
+
+    private var usable: CGFloat { size.width - leadingEdge - trailingEdge - gutter }
+
+    /// The words: no wider than an upright page's column, so the type sizes
+    /// and line breaks are the ones the guide was designed with.
+    var leading: CGFloat { min(400, (usable * 0.46).rounded()) }
+
+    var trailing: CGFloat { usable - leading }
+
+    /// The page width that makes `WelcomeMetrics.content` equal `leading`.
+    var leadingPage: CGFloat {
+        // `content` is the page less its padding on both sides, and the
+        // padding is 32/440 of the page, clamped to 24...56.
+        let padding = min(56, max(24, (leading * 32 / (WelcomeMetrics.referenceWidth - 64)).rounded()))
+        return leading + 2 * padding
+    }
+
+    func controlsHeight(_ insets: EdgeInsets) -> CGFloat {
+        max(insets.bottom, 0) + Self.footMargin + WelcomeMetrics.buttonHeight
+            + WelcomeMetrics.controlsGap + WelcomeMetrics.dotsHeight + 24
+    }
+}

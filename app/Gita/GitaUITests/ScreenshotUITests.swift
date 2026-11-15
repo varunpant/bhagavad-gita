@@ -153,6 +153,37 @@ final class ScreenshotUITests: XCTestCase {
         try capture("4-progress")
     }
 
+    #if os(iOS)
+    /// 6, 7 — the open book: the same 2.47 laid out as two pages, shot in
+    /// landscape. On a phone or iPad this is the reader turned sideways; on the
+    /// open iPhone Duo it is the inner screen's natural way up, and these two
+    /// are its first panels.
+    func test6SpreadSanskrit() throws {
+        rotate(to: .landscapeLeft)
+        let app = launch([])
+        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
+        openVerse(2, 47, in: app)
+        try capture("6-spread-sanskrit")
+    }
+
+    func test7SpreadEnglish() throws {
+        rotate(to: .landscapeLeft)
+        let app = launch(["-startInEnglish"])
+        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
+        openVerse(2, 47, in: app)
+        try capture("7-spread-english")
+    }
+
+    private func rotate(to orientation: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = orientation
+        // Turned before launch, not after the verse is open: a fresh install
+        // earns its first goal a few seconds into the first verse, and the
+        // toast and confetti would land in the shot. Opening the verse last
+        // keeps the same timing as the portrait panels, which beat it.
+        Thread.sleep(forTimeInterval: 1.0)
+    }
+    #endif
+
     /// The fifth panel is the share card, and it is *not* captured here: tapping
     /// through to it lands on the system share sheet, which is Apple's UI rather
     /// than the app's. The card itself is rendered straight from `ShareCard` by

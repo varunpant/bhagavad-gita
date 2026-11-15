@@ -22,6 +22,15 @@ struct ReaderView: View {
 
     @State private var currentVerseID: Int?
 
+    /// The reader's whole size, for deciding whether the chrome is one row or
+    /// two, and the pager's — the band one page fills — with the fold in it.
+    @State private var readerSize: CGSize = .zero
+    @State private var pageGeometry = PageGeometry()
+
+    private var compactChrome: Bool {
+        ReaderLayout.usesCompactChrome(height: readerSize.height)
+    }
+
     private var language: ReadingLanguage { settings.language }
     private var isDevanagari: Bool { language.isDevanagari }
 
@@ -59,6 +68,7 @@ struct ReaderView: View {
                 reader
             }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { readerSize = $0 }
         .task { await library.load() }
         .onChange(of: library.state.isReady, initial: true) { _, isReady in
             guard isReady else { return }
@@ -125,22 +135,73 @@ struct ReaderView: View {
 
     private var reader: some View {
         VStack(spacing: 0) {
-            if !chromeHidden {
+            // On a phone turned sideways the header's two controls move into
+            // the footer's row, and the header goes: two bars took a third of
+            // the height a landscape phone has.
+            if !chromeHidden, !compactChrome {
                 header.transition(.move(edge: .top).combined(with: .opacity))
             }
 
+            ScrollViewReader { pager in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(library.verses) { verse in
-                        ShlokaPage(verse: verse, language: language, settings: settings)
+                        ShlokaPage(
+                            verse: verse, language: language, settings: settings,
+                            geometry: pageGeometry
+                        )
                             .containerRelativeFrame(.horizontal)
                             .id(verse.id)
                     }
                 }
                 .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $currentVerseID)
+            // Snap to each page, not to multiples of the scroll view's width.
+            // `.paging` steps by the scroll view's full width, which on a phone
+            // turned sideways includes the Dynamic Island's inset while each
+            // page is only as wide as the safe area — the difference built up
+            // page after page, and by chapter 2 the reader stopped between
+            // two verses.
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+            // A scroll view draws its content into the safe area either side,
+            // so on a phone turned sideways the neighbouring verses showed in
+            // the strips beside the Dynamic Island. The page ends where it ends.
+            .clipped()
+            // Anchored to the leading edge: a page is the full width of the
+            // pager, so "where is this verse" only has one sensible answer,
+            // and it is the answer kept when the width changes.
+            .scrollPosition(id: $currentVerseID, anchor: .leading)
+            // Measured here, on the pager, rather than inside each page: a page
+            // moves while it is being swiped, and anything it measured about
+            // itself — the fold above all — would slide with it and relay the
+            // text on every frame of a page turn. The pager stands still.
+            .onGeometryChange(for: PageGeometry.self) { PageGeometry($0) } action: {
+                pageGeometry = $0
+            }
+            // A new width — a rotation, an unfold, a resized window — leaves the
+            // paging offset where it was in the old points, which is part way
+            // into some other verse. Put the reader back on the one it was on.
+            //
+            // Re-assigning `currentVerseID` does nothing here — it has not
+            // changed, so `scrollPosition` has nothing to act on, and the pager
+            // was left showing the end of one verse and the start of the next.
+            // An explicit scroll does move it, and it has to wait a turn for
+            // the pages to take their new width first.
+            .onChange(of: pageGeometry.size.width) {
+                guard let verse = currentVerseID else { return }
+                Task {
+                    // After the rotation's own animation, which resizes the
+                    // pages over a third of a second and leaves the offset
+                    // wherever it was in the middle of that.
+                    try? await Task.sleep(for: .milliseconds(350))
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        pager.scrollTo(verse, anchor: .leading)
+                    }
+                }
+            }
+            }
             // A swipe at either end of the book turns no page, so `onChange`
             // never fires and the gesture feels ignored rather than answered.
             // This is the only place the reader can tell the difference between
@@ -303,17 +364,25 @@ struct ReaderView: View {
                     .accessibilityIdentifier("verseReference")
 
                 HStack(spacing: 0) {
+                    // The header's two controls, at the two ends of the row,
+                    // when the header itself has gone.
+                    if compactChrome { settingsButton.padding(.trailing, 8) }
                     stepButton(direction: -1, symbol: "chevron.left", label: "Previous verse")
                     textSizeButton
                     Spacer()
                     languageButton
                     stepButton(direction: 1, symbol: "chevron.right", label: "Next verse")
+                    if compactChrome {
+                        ReadMeter(isRead: currentVerseID.map(readingProgress.hasRead) ?? false)
+                            .padding(.leading, 8)
+                        bookmarkButton
+                    }
                 }
             }
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
+        .padding(.horizontal, compactChrome ? 16 : 28)
+        .padding(.top, compactChrome ? 8 : 16)
+        .padding(.bottom, compactChrome ? 4 : 12)
     }
 
     /// The script switch again, in the footer the thumb is already at.
@@ -504,6 +573,7 @@ private struct ShlokaPage: View {
     let verse: Verse
     let language: ReadingLanguage
     let settings: Settings
+    let geometry: PageGeometry
     @Environment(\.theme) private var theme
 
     /// Decoded once per page, not once per read.
@@ -520,31 +590,139 @@ private struct ShlokaPage: View {
     private let words: [WordMeaning]
     private var isDevanagari: Bool { language.isDevanagari }
 
-    init(verse: Verse, language: ReadingLanguage, settings: Settings) {
+    init(verse: Verse, language: ReadingLanguage, settings: Settings, geometry: PageGeometry) {
         self.verse = verse
         self.language = language
         self.settings = settings
+        self.geometry = geometry
         self.words = verse.words(for: language)
     }
 
+    /// Two pages only when there is something to put on the second one: with
+    /// translation, meaning and word-by-word all switched off, a spread would
+    /// be a shloka beside an empty page.
+    private func layout(for size: CGSize) -> ReaderLayout {
+        guard showsAnythingBelowTheShloka else { return .single }
+        return ReaderLayout.make(size: size)
+    }
+
     var body: some View {
-        // The height is needed to know whether the page even fills the screen,
-        // and there is no way to ask for "at least the container" without it.
-        // The usual objection to `GeometryReader` does not apply here: this page
-        // is one verse in a plain `VStack`, not a lazy list whose laziness it
-        // would defeat.
-        GeometryReader { geometry in
-            page(minHeight: geometry.size.height)
+        // The page's own size, not the pager's. They differ: on a phone turned
+        // sideways the pager runs under the Dynamic Island while each page is
+        // only as wide as the safe area, and a spread drawn to the pager's
+        // width spilled over both neighbours. The usual objection to
+        // `GeometryReader` does not apply here: this is one verse, not a lazy
+        // list whose laziness it would defeat.
+        GeometryReader { proxy in
+            switch layout(for: proxy.size) {
+            case .single:
+                page(minHeight: proxy.size.height)
+            case .twoPage:
+                spread(size: proxy.size)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
     }
 
+    /// The fold in this page's coordinates.
+    ///
+    /// It is measured on the pager, which stands still, rather than here,
+    /// where a mid-swipe page would see it slide and relay its text on every
+    /// frame. The page sits centred in the pager — any inset is the same on
+    /// both sides — so moving between the two is half the difference.
+    private func fold(inPageOf width: CGFloat) -> ClosedRange<CGFloat>? {
+        guard let fold = geometry.fold else { return nil }
+        let shift = (geometry.size.width - width) / 2
+        return (fold.lowerBound - shift) ... (fold.upperBound - shift)
+    }
+
+    // MARK: - Two pages
+
+    /// An open book: the shloka alone on the leading page, everything that
+    /// explains it on the trailing one, each scrolling on its own.
+    ///
+    /// Laid out around the fold where the device has one, so no line sits on
+    /// the crease; around a hairline spine where it does not.
+    private func spread(size: CGSize) -> some View {
+        let fold = fold(inPageOf: size.width)
+        let split = ReaderLayout.spread(width: size.width, fold: fold)
+
+        return HStack(spacing: 0) {
+            ScrollView(.vertical) {
+                shloka
+                    .padding(.horizontal, ReaderLayout.pageMargin)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: size.height, alignment: .center)
+            }
+            .scrollIndicators(.hidden)
+            .frame(width: split.leading)
+
+            // The spine. Drawn only where there is no real one: on a Duo the
+            // hinge is already a line down the middle of the page.
+            Group {
+                if fold == nil {
+                    Rectangle()
+                        .fill(theme.divider)
+                        .frame(width: 1)
+                        .padding(.vertical, 28)
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: split.gutter)
+
+            ScrollView(.vertical) {
+                explanation
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, ReaderLayout.pageMargin)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: size.height, alignment: .center)
+            }
+            .scrollIndicators(.hidden)
+            .frame(width: split.trailing)
+        }
+    }
+
+    /// Everything below the shloka, in the order the single page shows it.
+    private var explanation: some View {
+        VStack(spacing: 30) {
+            explanationBlocks
+        }
+    }
+
+    // MARK: - One page
+
     private func page(minHeight: CGFloat) -> some View {
         ScrollView(.vertical) {
             VStack(spacing: 30) {
                 shloka
+                explanationBlocks
+            }
+            // A comfortable measure, centred — the text column never stretches
+            // to fill a wide iPad or Mac window (specs.md section 13).
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 36)
+            // Centred in both modes. With most sections turned off — the shloka
+            // and its meaning, say — a page is far shorter than the screen, and
+            // top-aligned it hugged the header with the rest of the screen
+            // empty. In normal reading the container is the band between the
+            // header and the footer, so the verse centres in that; in immersive
+            // it is the whole screen.
+            //
+            // `minHeight`, not `height`: a page longer than the screen grows
+            // past it and scrolls as it always did.
+            .frame(minHeight: minHeight, alignment: .center)
+        }
+        .scrollIndicators(.hidden)
+    }
 
+    @ViewBuilder
+    private var explanationBlocks: some View {
                 if settings.showTranslation, let translation = verse.translation(for: language) {
                     section(isDevanagari ? "अनुवाद" : "TRANSLATION", body: translation)
                 }
@@ -569,25 +747,6 @@ private struct ShlokaPage: View {
                     ShareBar(verse: verse, language: language)
                         .padding(.top, 4)
                 }
-            }
-            // A comfortable measure, centred — the text column never stretches
-            // to fill a wide iPad or Mac window (specs.md section 13).
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 32)
-            .padding(.vertical, 36)
-            // Centred in both modes. With most sections turned off — the shloka
-            // and its meaning, say — a page is far shorter than the screen, and
-            // top-aligned it hugged the header with the rest of the screen
-            // empty. In normal reading the container is the band between the
-            // header and the footer, so the verse centres in that; in immersive
-            // it is the whole screen.
-            //
-            // `minHeight`, not `height`: a page longer than the screen grows
-            // past it and scrolls as it always did.
-            .frame(minHeight: minHeight, alignment: .center)
-        }
-        .scrollIndicators(.hidden)
     }
 
     // MARK: - Blocks
@@ -620,7 +779,7 @@ private struct ShlokaPage: View {
             heading(title)
             Text(body)
                 .font(isDevanagari ? .proseDevanagari : .proseLatin)
-                .foregroundStyle(theme.textPrimary.opacity(0.85))
+                .foregroundStyle(theme.textPrimary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(5)
                 .fixedSize(horizontal: false, vertical: true)
@@ -729,6 +888,47 @@ private struct ShlokaPage: View {
         var text = AttributedString(verse.sanskrit)
         text.languageIdentifier = "sa"
         return text
+    }
+}
+
+// MARK: - Page geometry
+
+/// The band one page fills, and where the fold crosses it, if anywhere.
+///
+/// Read from the pager — which stands still while the pages move — and
+/// handed to every page, so a page never measures itself mid-swipe.
+nonisolated struct PageGeometry: Equatable, Sendable {
+    var size: CGSize = .zero
+    /// The fold's horizontal extent in the pager's own coordinates: the Duo's
+    /// hinge, which iOS 27.1 reports as a "division" reserved region. `nil`
+    /// on every device without one, and before the region has arrived — it
+    /// comes a few layout passes late, which is why this is re-read on every
+    /// geometry change rather than once.
+    var fold: ClosedRange<CGFloat>?
+
+    init() {}
+
+    init(_ proxy: GeometryProxy) {
+        size = proxy.size
+        fold = Self.fold(in: proxy)
+    }
+
+    private static func fold(in proxy: GeometryProxy) -> ClosedRange<CGFloat>? {
+        #if os(iOS)
+        if #available(iOS 27.1, *) {
+            // Inactive as well as active: a Duo lying flat still has a crease
+            // down the middle of the glass, and text across it reads badly
+            // whether or not the hinge is bent.
+            let regions = proxy.reservedRegions(kind: .division, options: .includeInactive)
+            // Only a fold that runs top to bottom splits a page into two; one
+            // across the middle (the open Duo held in portrait) is left alone.
+            guard let frame = regions.first(where: { $0.frame.height >= $0.frame.width })?.frame,
+                  frame.width > 0, frame.width < proxy.size.width / 3
+            else { return nil }
+            return frame.minX ... frame.maxX
+        }
+        #endif
+        return nil
     }
 }
 

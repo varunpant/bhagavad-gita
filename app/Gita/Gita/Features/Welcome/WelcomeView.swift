@@ -87,12 +87,20 @@ struct WelcomeView: View {
                                    safeBottom: insets.bottom,
                                    devanagari: isDevanagari)
 
+            let columns = WelcomeColumns(size: screen.size, insets: insets)
+
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(pages) { item in
-                        page(item, insets: insets)
-                            .containerRelativeFrame(.horizontal)
-                            .id(item.id)
+                        Group {
+                            if let columns {
+                                sideBySide(item, columns, insets: insets)
+                            } else {
+                                page(item, insets: insets)
+                            }
+                        }
+                        .containerRelativeFrame(.horizontal)
+                        .id(item.id)
                     }
                 }
                 .scrollTargetLayout()
@@ -107,7 +115,16 @@ struct WelcomeView: View {
             // the order the modifiers happen to be written in: the button is
             // the one thing on this screen that must never be behind a
             // screenshot, whatever the art does.
-            .overlay(alignment: .bottom) { controls(m).zIndex(2) }
+            .overlay(alignment: columns == nil ? .bottom : .bottomTrailing) {
+                Group {
+                    if let columns {
+                        sideControls(m, columns, insets: insets)
+                    } else {
+                        controls(m)
+                    }
+                }
+                .zIndex(2)
+            }
             .overlay(alignment: .topTrailing) { close(m).zIndex(3) }
             // Decoding is off the main actor and the pages draw an empty glass
             // until it lands, so this races nothing: the guide opens on its
@@ -172,6 +189,20 @@ struct WelcomeView: View {
         // screenshot running off the page, and the title page has no art to
         // fade; the dots and the button still get their ground either way.
         .background { scrim(m, reach: m.scrimReach(for: currentArt)) }
+    }
+
+    /// The dots and the button on a short, wide screen: under the art, in its
+    /// column, rather than across the foot of the whole page — there the words
+    /// beside them would have to stop short to make room.
+    private func sideControls(_ m: WelcomeMetrics, _ columns: WelcomeColumns,
+                              insets: EdgeInsets) -> some View {
+        VStack(spacing: WelcomeMetrics.controlsGap) {
+            dots
+            advance(m, width: columns.trailing)
+        }
+        .frame(width: columns.trailing)
+        .padding(.trailing, columns.trailingEdge)
+        .padding(.bottom, max(insets.bottom, 0) + WelcomeColumns.footMargin)
     }
 
     /// What the art dissolves into at the foot of the page.
@@ -243,7 +274,7 @@ struct WelcomeView: View {
         .accessibilityHidden(true)
     }
 
-    private func advance(_ m: WelcomeMetrics) -> some View {
+    private func advance(_ m: WelcomeMetrics, width: CGFloat? = nil) -> some View {
         Button {
             let current = page ?? 0
             if current < pages.count - 1 {
@@ -260,7 +291,7 @@ struct WelcomeView: View {
                 .foregroundStyle(.white)
                 // The reference's 320pt button on its 440pt page, as a share,
                 // so the column and the button grow together.
-                .frame(maxWidth: m.pageWidth * 320 / WelcomeMetrics.referenceWidth)
+                .frame(maxWidth: width.map { $0 * 0.8 } ?? m.pageWidth * 320 / WelcomeMetrics.referenceWidth)
                 .frame(height: WelcomeMetrics.buttonHeight)
                 .background(
                     Capsule().fill(LinearGradient(colors: [Brand.ramp[1], Brand.ramp[2], Brand.ramp[3]],
@@ -269,7 +300,7 @@ struct WelcomeView: View {
                 .shadow(color: Brand.ramp[3].opacity(0.30), radius: 12, y: 8)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 32)
+        .padding(.horizontal, width == nil ? 32 : 0)
         .accessibilityIdentifier("welcomeAdvance")
     }
 
@@ -323,6 +354,73 @@ struct WelcomeView: View {
                 // the page, so nothing should reach this.
                 .clipped()
         }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Words beside art, for a screen that is wide and short — a phone on its
+    /// side, the open iPhone Duo.
+    ///
+    /// The upright composition stacks words, art and controls, and needs about
+    /// 800pt of height to do it; a phone turned sideways has 400. Stacked into
+    /// that, the first page's language buttons slid under the controls and the
+    /// screenshots had no room at all. Side by side, each half keeps the
+    /// proportions it was designed with: the words column is measured exactly
+    /// as a narrow page would be, and the art is fitted to the column beside
+    /// it, above the controls.
+    @ViewBuilder
+    private func sideBySide(_ item: WelcomePage, _ columns: WelcomeColumns,
+                            insets: EdgeInsets) -> some View {
+        let m = WelcomeMetrics(
+            size: CGSize(width: columns.leadingPage, height: columns.size.height),
+            safeTop: insets.top, safeBottom: insets.bottom, devanagari: isDevanagari
+        )
+        let top = max(insets.top + 10, WelcomeColumns.topMargin)
+
+        HStack(alignment: .top, spacing: columns.gutter) {
+            Group {
+                if item.art == .opening {
+                    // The title page is one composition — wordmark, verse and
+                    // the two language buttons — and on a phone on its side it
+                    // is taller than the screen. Scaled to the column rather
+                    // than cut: the buttons at its foot are the one thing on
+                    // it that must be reachable.
+                    FitToSlot(slot: CGSize(
+                        width: columns.leading,
+                        height: max(0, columns.size.height - top - max(insets.bottom, 0) - WelcomeColumns.footMargin)
+                    )) {
+                        WelcomeOpening(isDevanagari: isDevanagari, metrics: m) {
+                            settings.language = $0
+                        }
+                    }
+                } else {
+                    words(item, m)
+                }
+            }
+            .frame(width: columns.leading, alignment: .topLeading)
+            .frame(maxHeight: .infinity, alignment: item.art == .opening ? .center : .top)
+
+            Group {
+                if item.art != .opening {
+                    let slot = CGSize(width: columns.trailing,
+                                      height: max(0, columns.size.height - top - columns.controlsHeight(insets)))
+                    if item.isScreenshot {
+                        art(item, m, fitting: slot)
+                            .frame(width: slot.width, height: slot.height, alignment: .top)
+                            .clipped()
+                    } else {
+                        FitToSlot(slot: slot) { art(item, m, fitting: slot) }
+                            .frame(width: slot.width, height: slot.height, alignment: .center)
+                    }
+                }
+            }
+            .frame(width: columns.trailing, alignment: .top)
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .padding(.top, top)
+        .padding(.leading, columns.leadingEdge)
+        .padding(.trailing, columns.trailingEdge)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
         .accessibilityElement(children: .contain)
     }
 
@@ -491,7 +589,7 @@ struct WelcomeView: View {
 
     private func bodyFont(_ m: WelcomeMetrics) -> Font {
         isDevanagari
-            ? .custom(Fonts.devanagari, size: m.bodySize + 1).weight(.light)
+            ? .custom(Fonts.devanagari, size: m.bodySize + 1).weight(.regular)
             : .custom(Fonts.latin, size: m.bodySize)
     }
 }

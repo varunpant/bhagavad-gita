@@ -29,22 +29,27 @@ extension Font {
     fileprivate static let devanagari = Fonts.devanagari
     fileprivate static let latin = Fonts.latin
 
-    // The two weights the reading surface uses, as roles rather than numbers.
-    // Devanagari is set a step lighter than its Latin counterpart at the same
-    // size — Noto's Regular against Inter's is visibly heavier, because the
-    // matras put more ink on the same line.
-    fileprivate static let devanagariBody: Font.Weight = .light
-    fileprivate static let devanagariEmphasis: Font.Weight = .medium
-
-    // And the Latin side has to be told the same thing, which it was not.
-    // `shlokaLatin` applied no weight at all, so it drew Inter Regular against
-    // Noto's Light — a hundred units apart on the same page, and the IAST read
-    // visibly darker than the Devanagari it is a transliteration of. Inter is a
-    // grotesque with sturdy stems and a large x-height, so at the shloka's 27pt
-    // it needs the lighter instance for the two scripts to sit at one colour.
-    // Only at that size: at 16-17pt Inter Light goes spindly, and prose stays
-    // Regular.
-    fileprivate static let latinDisplay: Font.Weight = .light
+    // The weights the reading surface uses, as roles rather than numbers.
+    //
+    // They were a step lighter — Noto Light for Devanagari, Inter Light for the
+    // IAST shloka, Inter Regular for prose — and on a phone, on Sepia, at arm's
+    // length, both scripts read as thin grey hairlines rather than as text.
+    // Light was chosen to match the two faces' *colour* to each other; it did
+    // that, but at a level too faint to read comfortably. The pairing below
+    // keeps the two scripts at one colour and moves both up a step:
+    //
+    // - Devanagari Regular against Inter Regular for the shloka. Noto's matras
+    //   still put more ink on the line than Inter does at the same weight, so
+    //   the IAST is not taken heavier than this.
+    // - Prose and glosses at Regular in Devanagari and Medium in Latin: at
+    //   16–17pt Inter Regular is the thinner of the two by eye.
+    // - Emphasis (word-by-word words, references, captions) at SemiBold, one
+    //   step above the text it labels, so it still stands apart.
+    fileprivate static let devanagariBody: Font.Weight = .regular
+    fileprivate static let devanagariEmphasis: Font.Weight = .semibold
+    fileprivate static let latinDisplay: Font.Weight = .regular
+    fileprivate static let latinBody: Font.Weight = .medium
+    fileprivate static let latinEmphasis: Font.Weight = .semibold
 
     // One size per role, shared by both scripts.
     private static let shlokaSize: CGFloat = 27
@@ -78,7 +83,7 @@ extension Font {
     }
 
     static var wordLatin: Font {
-        .custom(latin, size: wordSize, relativeTo: .body).weight(.medium)
+        .custom(latin, size: wordSize, relativeTo: .body).weight(latinEmphasis)
     }
 
     static var glossDevanagari: Font {
@@ -87,7 +92,7 @@ extension Font {
     }
 
     static var glossLatin: Font {
-        .custom(latin, size: glossSize, relativeTo: .body)
+        .custom(latin, size: glossSize, relativeTo: .body).weight(latinBody)
     }
 
     /// Prose — translations and explanations.
@@ -97,7 +102,7 @@ extension Font {
     }
 
     static var proseLatin: Font {
-        .custom(latin, size: proseSize, relativeTo: .body)
+        .custom(latin, size: proseSize, relativeTo: .body).weight(latinBody)
     }
 
     /// Tracked labels and captions.
@@ -107,7 +112,7 @@ extension Font {
     /// Inter it has to be Inter too, or every caption in the app is in a
     /// different family from the sentence above it.
     static var label: Font {
-        .custom(latin, size: 12, relativeTo: .caption).weight(.medium)
+        .custom(latin, size: 12, relativeTo: .caption).weight(latinEmphasis)
     }
 
     /// The Devanagari counterpart to `.label`, and the reason it exists.
@@ -133,8 +138,8 @@ extension Font {
     static func card(devanagari: Bool, size: CGFloat, medium: Bool = false) -> Font {
         let face = devanagari ? Self.devanagari : latin
         let weight: Font.Weight = medium
-            ? (devanagari ? devanagariEmphasis : .medium)
-            : (devanagari ? devanagariBody : .regular)
+            ? (devanagari ? devanagariEmphasis : latinEmphasis)
+            : (devanagari ? devanagariBody : latinBody)
         return .custom(face, fixedSize: size).weight(weight)
     }
 }
