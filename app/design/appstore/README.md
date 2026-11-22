@@ -104,6 +104,7 @@ What is built, and the caption each carries:
 
 | File | Caption | Screen |
 | --- | --- | --- |
+| `0-landing` | Turn it sideways. / Read it like a book. | Shared with RigVeda: the phone on its side showing 2.47 as two pages (`raw/6-spread-sanskrit.png`) over the same verse upright. Rendered by RigVeda's `design/store-template/landing.mjs`, at 6.9" and 6.5" |
 | `1-sanskrit` | All 700 verses, / in the original Sanskrit | Reader at **2.47** in Devanagari — the verse the whole Gita is quoted for |
 | `2-english` | Every word rendered / in English | The same 2.47 in English: transliteration, translation, meaning. Deliberately the same verse, so the pair reads as one page turned |
 | `3-search` | Search the whole Gita / in an instant | Search overlay, `karma`, results filling the screen, keyboard dismissed |
