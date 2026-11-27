@@ -52,14 +52,14 @@ struct GitaApp: App {
                 .preferredColorScheme(settings.theme.resolve(for: colorScheme).colorScheme)
         }
         #if os(macOS)
-        // ⌘+ and ⌘− step the reading size, as in every reader on the Mac —
+        // ⌘= and ⌘− step the reading size, as in every reader on the Mac —
         // the trackpad pinch does the same on the page.
         .commands {
             CommandGroup(after: .toolbar) {
                 Button("Larger Text") {
                     if let larger = settings.textSize.stepped(by: 1) { settings.textSize = larger }
                 }
-                .keyboardShortcut("+", modifiers: .command)
+                .keyboardShortcut("=", modifiers: .command)
                 .disabled(settings.textSize.stepped(by: 1) == nil)
                 Button("Smaller Text") {
                     if let smaller = settings.textSize.stepped(by: -1) { settings.textSize = smaller }

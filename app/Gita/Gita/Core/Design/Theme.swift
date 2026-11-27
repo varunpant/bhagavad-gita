@@ -64,6 +64,18 @@ enum Theme: String, Sendable {
         }
     }
 
+    /// Laid over the page while a panel is open beside it — an open Duo, or two
+    /// pages on a phone on its side — so the page reads as behind the panel.
+    /// Sepia's own ink rather than black, so the warm page darkens and does
+    /// not grey.
+    var scrim: Color {
+        switch self {
+        case .light: Color.black.opacity(0.22)
+        case .sepia: Color(hex: 0x35291A).opacity(0.28)
+        case .dark: Color.black.opacity(0.55)
+        }
+    }
+
     /// The colour of controls. Monochrome outside Sepia: a "System" theme that
     /// tinted everything saffron was the whole problem.
     var accent: Color {

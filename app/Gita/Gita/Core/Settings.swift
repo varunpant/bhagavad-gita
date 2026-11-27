@@ -34,8 +34,9 @@ enum ThemePreference: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Reading text size: the reader's own system text size, or one or three
-/// Dynamic Type steps above it.
+/// How large the reading text is set: the reader's own system text size, and
+/// up to three Dynamic Type steps above it. Numbered 1 to 4, which is what the
+/// size indicator shows.
 ///
 /// Rides on Dynamic Type rather than reinventing scaling — every font role is
 /// declared with `relativeTo:`, so one setting moves the shloka, the prose and
@@ -46,37 +47,42 @@ enum ThemePreference: String, CaseIterable, Identifiable, Sendable {
 /// fingers that are pinching the text. It used to be applied at the app's
 /// root, which also *replaced* the system size outright: a reader who had set
 /// larger text in iOS got the app's ladder instead of theirs.
-///
-/// Three sizes, not four. Small went: the complaint about the page was that it
-/// read too small and too light, and nobody asked for it to be smaller than
-/// the system's own default. A reader saved on Small opens on Medium.
 nonisolated enum TextSize: String, CaseIterable, Identifiable, Sendable {
-    case medium, large, extraLarge
+    case normal, large, larger, largest
 
     var id: String { rawValue }
 
-    /// A stored value, including the four-size ladder this replaced.
+    /// A stored value, including the ladders this replaced: Small, Medium,
+    /// Large, Extra Large, and the three-size one briefly before this. Each
+    /// size above the default keeps the size it drew — Large one step up,
+    /// Extra Large three — and the two at or below the default become Normal.
     init?(stored raw: String) {
-        if raw == "small" { self = .medium; return }
-        self.init(rawValue: raw)
-    }
-
-    var displayName: String {
-        switch self {
-        case .medium: "Medium"
-        case .large: "Large"
-        case .extraLarge: "Extra Large"
+        switch raw {
+        case "small", "medium": self = .normal
+        case "extraLarge": self = .largest
+        default: self.init(rawValue: raw)
         }
     }
 
-    /// Dynamic Type steps above the reader's system size. At the system
-    /// default these are the sizes the app has always drawn: Large, Extra
-    /// Large, Extra Extra Extra Large.
+    /// 1 to 4, as the size indicator numbers them.
+    var number: Int { steps + 1 }
+
+    var displayName: String {
+        switch self {
+        case .normal: "Normal"
+        case .large: "Large"
+        case .larger: "Larger"
+        case .largest: "Largest"
+        }
+    }
+
+    /// Dynamic Type steps above the reader's system size.
     var steps: Int {
         switch self {
-        case .medium: 0
+        case .normal: 0
         case .large: 1
-        case .extraLarge: 3
+        case .larger: 2
+        case .largest: 3
         }
     }
 
@@ -92,39 +98,12 @@ nonisolated enum TextSize: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// The size one step away, or nil past either end — for the pinch and
-    /// the Mac's ⌘+ and ⌘−, which stop at the ends rather than wrap.
+    /// the Mac's ⌘= and ⌘−, which stop at the ends rather than wrap.
     func stepped(by delta: Int) -> TextSize? {
         let all = TextSize.allCases
         guard let index = all.firstIndex(of: self), all.indices.contains(index + delta)
         else { return nil }
         return all[index + delta]
-    }
-
-    /// The next size round the loop, for the footer's one-button cycle.
-    var next: TextSize { stepped(by: 1) ?? TextSize.allCases[0] }
-
-    /// The letters on that button — the size it is *at*, not the one it is
-    /// going to. A script switch has one other state and naming it is an
-    /// instruction; a size has three, and a control that showed the next one
-    /// could never tell you where you are.
-    ///
-    /// Letters rather than `textformat.size`, which was tried: the symbol's
-    /// Devanagari cut (`textformat.size.hi`) draws a small क beside a large
-    /// one, and at this size the two read as a word rather than as a ramp.
-    func shortName(devanagari: Bool) -> String {
-        switch self {
-        case .medium: devanagari ? "म" : "M"
-        case .large: devanagari ? "ब" : "L"
-        case .extraLarge: devanagari ? "अ+" : "XL"
-        }
-    }
-
-    var accessibilityName: String {
-        switch self {
-        case .medium: "Medium text"
-        case .large: "Large text"
-        case .extraLarge: "Extra large text"
-        }
     }
 }
 
@@ -137,7 +116,7 @@ nonisolated enum TextSize: String, CaseIterable, Identifiable, Sendable {
 final class Settings {
     var theme: ThemePreference = .system { didSet { persist(theme.rawValue, .theme) } }
     var language: ReadingLanguage = .sanskrit { didSet { persist(language.rawValue, .language) } }
-    var textSize: TextSize = .medium { didSet { persist(textSize.rawValue, .textSize) } }
+    var textSize: TextSize = .normal { didSet { persist(textSize.rawValue, .textSize) } }
 
     /// Two pages on a phone on its side, or across an open Duo's crease. Nil
     /// until the reader chooses, and then the device's default stands — see

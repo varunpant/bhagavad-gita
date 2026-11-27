@@ -29,6 +29,20 @@ struct ReaderView: View {
     /// two, and the pager's — the band one page fills — with the fold in it.
     @State private var readerSize: CGSize = .zero
     @State private var pageGeometry = PageGeometry()
+    /// The pager's frame in global space, for telling the drawer where the
+    /// gutter is.
+    @State private var pagerFrame: CGRect = .zero
+
+    /// Where the gutter between two pages begins, in global space, or nil on
+    /// one page: the crease of an open Duo, or the spine down the middle of a
+    /// phone on its side. The pages are laid symmetrically about the pager's
+    /// centre where there is no crease, so the spine starts a margin short of
+    /// it.
+    private var gutterX: CGFloat? {
+        guard layout == .twoPage else { return nil }
+        if let fold = pageGeometry.fold { return pagerFrame.minX + fold.lowerBound }
+        return pagerFrame.midX - ReaderLayout.pageMargin
+    }
 
     private var compactChrome: Bool {
         ReaderLayout.usesCompactChrome(height: readerSize.height)
@@ -256,6 +270,7 @@ struct ReaderView: View {
                 pageGeometry = $0
                 if $0.fold != nil { settings.hasSeenFold = true }
             }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pagerFrame = $0 }
             .simultaneousGesture(zoomGesture(pager))
             // A new width — a rotation, an unfold, a resized window — leaves the
             // paging offset where it was in the old points, which is part way
@@ -326,6 +341,7 @@ struct ReaderView: View {
             }
         }
         .onBookPostureChange { isBookPosture = $0 }
+        .preference(key: ReaderGutterKey.self, value: gutterX)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: isBookPosture)
         // The reveal targets sit above the page rather than being part of it, so
         // a horizontal swipe still reaches the pager underneath and turning the
@@ -454,7 +470,7 @@ struct ReaderView: View {
                     // when the header itself has gone.
                     if compactChrome { settingsButton.padding(.trailing, 8) }
                     stepButton(direction: -1, symbol: "chevron.left", label: "Previous verse")
-                    textSizeButton
+                    sizeIndicator
                     Spacer()
                     if offersTwoPages { spreadButton }
                     languageButton
@@ -519,50 +535,11 @@ struct ReaderView: View {
         .accessibilityLabel("Switch to \(settings.language.toggled.accessibilityName)")
     }
 
-    /// Text size, cycled rather than picked: M → L → XL → M. A pinch on the
-    /// page moves the same setting, and this shows where it would land while
-    /// the fingers are still down.
-    ///
-    /// A one-button cycle is the wrong control for a setting with no obvious
-    /// order, and the right one for a setting that is nothing but an order. It
-    /// mirrors the script switch across the footer — the two things a reader
-    /// adjusts while reading, at the two ends of the row the thumb rests on,
-    /// with the verse reference centred between them.
-    ///
-    /// Settings keeps the full picker; this is a shortcut to the same value,
-    /// not a second copy of it.
-    private var textSizeButton: some View {
-        Button {
-            Haptics.selection()
-            settings.textSize = settings.textSize.next
-            if chromeRevealed { revealChrome() }
-        } label: {
-            Text(shownTextSize.shortName(devanagari: isDevanagari))
-                .font(isDevanagari ? .labelDevanagari : .label)
-                .foregroundStyle(theme.textSecondary)
-                // Wider than the script switch's box: "XL" and "अ+" are two
-                // glyphs where "A" and "अ" are one. Fixed, so the four states
-                // do not resize the control under the finger.
-                .frame(width: 34, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(theme.surface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(theme.divider, lineWidth: 1)
-                )
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        // The page is already redrawing at the new size; animating the label
-        // too made the button the noisiest thing in a footer that is meant to
-        // stay out of the way.
-        .animation(nil, value: shownTextSize)
-        .accessibilityIdentifier("textSizeButton")
-        .accessibilityLabel(settings.textSize.accessibilityName)
-        .accessibilityHint("Cycles to \(settings.textSize.next.accessibilityName)")
+    /// Which of the four sizes is in use, and — while a pinch is under way —
+    /// where it would land. For looking at; see `SizeIndicator`.
+    private var sizeIndicator: some View {
+        SizeIndicator(size: shownTextSize, isAdjusting: pinch != nil,
+                      isDevanagari: isDevanagari)
     }
 
     /// One page or two, where two are possible: a phone on its side, or an
@@ -1152,6 +1129,17 @@ nonisolated struct PageGeometry: Equatable, Sendable {
         }
         #endif
         return nil
+    }
+}
+
+// MARK: - Gutter
+
+/// Where the gutter between two pages begins, in global space, reported up
+/// from the reader so the drawer can keep its rail and panels to the left page.
+struct ReaderGutterKey: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        value = value ?? nextValue()
     }
 }
 

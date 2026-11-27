@@ -10,9 +10,9 @@ import SwiftUI
 ///
 /// A pinch is a ratio — 1.3 means the fingers are 30% further apart — and the
 /// sizes are point sizes, so both are compared in points: the size the page
-/// shows under the fingers against the three sizes it may settle on.
+/// shows under the fingers against the four sizes it may settle on.
 ///
-/// The same arithmetic as RigVeda's, over Gita's three sizes.
+/// The same arithmetic as RigVeda's.
 nonisolated enum TextZoom {
 
     /// How far past either end a pinch may stretch before it stops giving.

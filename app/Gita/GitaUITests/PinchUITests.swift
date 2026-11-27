@@ -26,8 +26,8 @@ final class PinchUITests: XCTestCase {
         let next = app.buttons["Next verse"]
         for _ in 0 ..< 2 { next.tap() }
         let before = reference.label
-        let size = app.buttons["textSizeButton"]
-        XCTAssertEqual(size.label, "Medium text")
+        let size = app.descendants(matching: .any)["sizeIndicator"]
+        XCTAssertEqual(size.value as? String, "1 of 4, Normal")
 
         // On the verse, as a reader would. Pinched on the whole window, the
         // fingers start out near its corners, and one lands on a footer
@@ -36,14 +36,14 @@ final class PinchUITests: XCTestCase {
         page.pinch(withScale: 2.2, velocity: 1.5)
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(reference.label, before, "a pinch out turned the page")
-        XCTAssertEqual(size.label, "Extra large text")
+        XCTAssertEqual(size.value as? String, "4 of 4, Largest")
 
         try XCTUnwrap(shlokaOnScreen(app)).pinch(withScale: 0.6, velocity: -1)
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(reference.label, before, "a pinch in turned the page")
         // XCUITest's pinch scale is not the fingers' magnification — 2.2 has
         // measured near 3.9 — so each pinch is wide enough to reach an end.
-        XCTAssertEqual(size.label, "Medium text")
+        XCTAssertEqual(size.value as? String, "1 of 4, Normal")
 
         // One finger still turns one page, and lands on it squarely.
         try XCTUnwrap(shlokaOnScreen(app)).swipeLeft()

@@ -24,22 +24,28 @@ struct DrawerContainer<Content: View>: View {
 
     private let railWidth: CGFloat = 72
 
-    /// The rail's own height, so its rows can tighten when there is not room
-    /// for them. Nine rows of 52pt and the mark need about 490pt, and a phone
-    /// on its side has about 400 — at full height the gear and the mark were
-    /// pushed off the bottom of the screen.
-    @State private var railHeight: CGFloat = 0
-    private var railRowHeight: CGFloat { railHeight > 0 && railHeight < 520 ? 38 : 52 }
+    /// A rail row where the full column fits.
+    private let railRowHeight: CGFloat = 52
+    /// A rail row on a short screen — an open Duo or a phone on its side —
+    /// where the full column is taller than the screen. The touch floor
+    /// exactly. These used to shrink to 38pt, under Apple's 44.
+    private let compactRowHeight: CGFloat = 44
 
     private let content: Content
 
-    /// The crease of an open iPhone Duo, nil everywhere else. With one, the rail
-    /// and its panels take the left page and the page does not slide: sliding
-    /// it would push the left page's text across the crease, and the verse on
-    /// the right page stays readable while a panel is open.
-    @State private var fold: ClosedRange<CGFloat>?
+    /// Where the gutter between two pages begins, in global space, reported
+    /// up by the reader (`ReaderGutterKey`) — the crease of an open Duo, or the
+    /// spine of two pages on a phone on its side. With one, the rail and its
+    /// panels take the left page and the page does not slide: sliding it would
+    /// push the left page's text across the gutter, and the verse on the right
+    /// page stays readable while a panel is open.
+    @State private var gutter: CGFloat?
+    /// The container's own leading edge in global space, to measure from.
+    @State private var originX: CGFloat = 0
 
-    private var leftPageWidth: CGFloat? { fold?.lowerBound }
+    private var leftPageWidth: CGFloat? {
+        gutter.map { $0 - originX }.flatMap { $0 > railWidth ? $0 : nil }
+    }
 
     init(@ViewBuilder content: () -> Content) {
         self.content = content()
@@ -72,7 +78,19 @@ struct DrawerContainer<Content: View>: View {
                 // rail, whose taps it then swallowed. Applied first, the dismiss
                 // layer travels with the page and leaves the rail alone.
                 .overlay {
-                    if drawer.isOpen {
+                    if drawer.panel != nil {
+                        // A panel is open: the page is behind it, dimmed, and
+                        // takes no touches at all — not even one to close.
+                        // Closing is the panel's own ✕ or its rail button.
+                        // Where the panel covers the page this is unseen; beside
+                        // two pages it is what says the page is behind.
+                        theme.scrim
+                            .ignoresSafeArea()
+                            .contentShape(.rect)
+                            .onTapGesture {}
+                            .accessibilityHidden(true)
+                            .transition(.opacity)
+                    } else if drawer.isOpen {
                         Color.black.opacity(0.001)
                             .contentShape(.rect)
                             .onTapGesture { drawer.close() }
@@ -149,9 +167,8 @@ struct DrawerContainer<Content: View>: View {
                     .zIndex(2)
             }
         }
-        .onGeometryChange(for: ClosedRange<CGFloat>?.self) { PageGeometry.fold(in: $0) } action: {
-            fold = $0
-        }
+        .onPreferenceChange(ReaderGutterKey.self) { gutter = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { originX = $0 }
         .animation(reduceMotion ? nil : .snappy(duration: 0.32), value: drawer.isOpen)
         .animation(reduceMotion ? nil : .snappy(duration: 0.30), value: drawer.panel)
         .gesture(edgeDrag)
@@ -176,16 +193,36 @@ struct DrawerContainer<Content: View>: View {
 
     // MARK: - Rail
 
+    /// Three steps: the full column; the same at touch-floor spacing, which
+    /// fits an open Duo on its side; and that, scrolling, on a phone on its
+    /// side. A scroll with no sign of itself reads as a column cut off at the
+    /// gear — so the indicator flashes as the rail opens.
     private var rail: some View {
-        VStack(spacing: 0) {
+        ViewThatFits(in: .vertical) {
+            railColumn(row: railRowHeight)
+            railColumn(row: compactRowHeight)
+            ScrollView(.vertical) { railColumn(row: compactRowHeight) }
+                .scrollIndicatorsFlash(onAppear: true)
+        }
+        .frame(width: railWidth)
+        .frame(maxHeight: .infinity)
+        // The gradient bleeds into the status bar and the home indicator; the
+        // icons stay inside the safe area, or the top one collides with the clock.
+        .background(Brand.gradient.ignoresSafeArea())
+        .accessibilityHidden(!drawer.isOpen)
+    }
+
+    private func railColumn(row: CGFloat) -> some View {
+        let compact = row < railRowHeight
+        return VStack(spacing: 0) {
             Spacer()
 
-            panelButton(.contents)
-            railButton("magnifyingglass", label: "Search") { drawer.search() }
+            panelButton(.contents, row: row)
+            railButton("magnifyingglass", label: "Search", row: row) { drawer.search() }
 
-            panelButton(.bookmarks)
+            panelButton(.bookmarks, row: row)
 
-            panelButton(.progress)
+            panelButton(.progress, row: row)
 
             // The script switch lives here rather than in the reader's header:
             // it changes the whole app, which is what the rail is for, and the
@@ -201,7 +238,7 @@ struct DrawerContainer<Content: View>: View {
                     // in the column at the same optical size as the glyphs.
                     .font(.system(size: 20, weight: .light))
                     .foregroundStyle(.white)
-                    .frame(width: railWidth, height: railRowHeight)
+                    .frame(width: railWidth, height: row)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -218,21 +255,21 @@ struct DrawerContainer<Content: View>: View {
             // button do" — it is a fixed sequence that has to be walked, where
             // the question is a lookup. The introduction is still available,
             // from Settings; the rail now holds the reference.
-            panelButton(.help)
+            panelButton(.help, row: row)
 
             // Settings sits at the foot rather than at the head. At the top it
             // was level with the status bar and the reader's own header, which
             // is the hardest place on the rail to see and the furthest from a
             // thumb; down here it is next to the only other control that is
             // about the app rather than about the book.
-            panelButton(.settings)
+            panelButton(.settings, row: row)
 
             // A hairline between the two, so the gear reads as the last of the
             // controls rather than as part of the mark below it.
             Rectangle()
                 .fill(.white.opacity(0.28))
                 .frame(width: 22, height: 1)
-                .padding(.vertical, 6)
+                .padding(.vertical, compact ? 4 : 6)
 
             // The mark closes the rail: the bottom of the rail is where a thumb
             // rests, and it needs something to do.
@@ -240,20 +277,14 @@ struct DrawerContainer<Content: View>: View {
                 Text(verbatim: "ग")
                     .font(.custom(Fonts.devanagari, size: 30).weight(.light))
                     .foregroundStyle(.white.opacity(0.95))
-                    .frame(width: railWidth, height: railRowHeight)
+                    .frame(width: railWidth, height: row)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close menu")
-            .padding(.bottom, 12)
+            .padding(.bottom, compact ? 4 : 12)
         }
         .frame(width: railWidth)
-        .frame(maxHeight: .infinity)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { railHeight = $0 }
-        // The gradient bleeds into the status bar and the home indicator; the
-        // icons stay inside the safe area, or the top one collides with the clock.
-        .background(Brand.gradient.ignoresSafeArea())
-        .accessibilityHidden(!drawer.isOpen)
     }
 
     /// A rail button for a panel. It keeps its own icon whether or not its
@@ -264,11 +295,12 @@ struct DrawerContainer<Content: View>: View {
     /// the way out of a panel on the opposite edge of the screen from the
     /// panel. Closing now happens in the panel's own top right corner; this
     /// says only which panel you are in.
-    private func panelButton(_ destination: Drawer.Destination) -> some View {
+    private func panelButton(_ destination: Drawer.Destination, row: CGFloat) -> some View {
         railButton(
             destination.symbol,
             label: destination.noun,
-            isSelected: drawer.panel == destination
+            isSelected: drawer.panel == destination,
+            row: row
         ) {
             drawer.togglePanel(destination)
         }
@@ -278,13 +310,14 @@ struct DrawerContainer<Content: View>: View {
         _ symbol: String,
         label: String,
         isSelected: Bool = false,
+        row: CGFloat,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .light))
                 .foregroundStyle(.white)
-                .frame(width: railWidth, height: railRowHeight)
+                .frame(width: railWidth, height: row)
                 .background {
                     // A ring, not a fill: the rail is a saffron gradient, and a
                     // solid white block on it reads as a hole. Circular to match

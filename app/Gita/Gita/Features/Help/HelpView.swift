@@ -190,8 +190,8 @@ struct HelpTopic: Identifiable, Sendable {
         HelpTopic(
             id: 9, symbol: "textformat.size",
             titleSa: "रूप और अक्षर-आकार", titleEn: "Appearance and text size",
-            bodySa: "सेटिंग्स में प्रकाश, अंधकार या सेपिया चुनें। श्लोक का अक्षर-आकार तीन में से चुनें — नीचे के बटन से, सेटिंग्स से, या पृष्ठ पर दो उँगलियों से फैलाकर या सिकोड़कर। एक उँगली से पन्ना पलटता है, दो से आकार बदलता है।",
-            bodyEn: "Choose Light, Dark or Sepia in Settings. The verse comes in three text sizes: change it with the button at the foot of the page, in Settings, or by pinching the page with two fingers. One finger turns the page; two change the size."
+            bodySa: "सेटिंग्स में प्रकाश, अंधकार या सेपिया चुनें। पाठ के चार आकार हैं, १ से ४। पृष्ठ पर दो उँगलियों से फैलाएँ या सिकोड़ें — पाठ साथ-साथ बढ़ता-घटता है और छोड़ने पर निकटतम आकार पर ठहरता है। नीचे के छोटे खाने बताते हैं कि आप किस आकार पर हैं। एक उँगली से पन्ना पलटता है, दो से आकार बदलता है।",
+            bodyEn: "Choose Light, Dark or Sepia in Settings. Reading text comes in four sizes, 1 to 4. Pinch the page with two fingers: the text follows them and settles on the nearest size when you let go, and the small numbered boxes at the foot of the page show which size you are on. It can also be set in Settings, or with ⌘= and ⌘− on a Mac. One finger turns the page; two change the size."
         ),
         HelpTopic(
             id: 10, symbol: "character",

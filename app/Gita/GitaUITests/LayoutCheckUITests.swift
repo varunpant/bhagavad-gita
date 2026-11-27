@@ -62,6 +62,11 @@ final class LayoutCheckUITests: XCTestCase {
                   until: "verseReference")
     }
 
+    func testPanelBesideTwoPages() throws {
+        try shoot("panel-beside-two-pages", .landscapeLeft,
+                  ["-startInEnglish", "-twoPages", "-showWordByWord", "-openSettings"])
+    }
+
     func testRailLandscape() throws {
         try shoot("rail-landscape", .landscapeLeft, ["-startInEnglish", "-openMenu"], until: "languageToggle")
     }

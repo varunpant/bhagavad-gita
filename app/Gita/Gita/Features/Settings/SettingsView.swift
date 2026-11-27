@@ -93,7 +93,7 @@ struct SettingsView: View {
                             Text($0.displayName).foregroundStyle(theme.textPrimary).tag($0)
                         }
                     } label: {
-                        label("Text size")
+                        label("Reading text")
                     }
                 } header: {
                     heading("Appearance")
