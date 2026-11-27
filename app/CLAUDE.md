@@ -185,8 +185,10 @@ and its explanation beside it. Each page scrolls on its own.
   `GeometryProxy.reservedRegions(kind: .division)` (iOS 27.1), read on the
   *pager* — never on a page, which moves while it is swiped — and the pages are
   laid either side of it. `UIScreen.main` reports the closed screen even while
-  the app is on the open one; do not use it. On an open Duo the rail and its
-  panels lie over the left page and the verse does not slide. Half open (book
+  the app is on the open one; do not use it. On any two-page spread the rail
+  and its panels lie over the left page and the verse does not slide: the
+  pager publishes the gutter's x through `ReaderGutterKey`, and
+  `DrawerContainer` ends the panel there. Half open (book
   posture, `onBookPostureChange`) the header and footer fade to 25% — hinge
   data drives chrome, never layout.
 - **The pager snaps with `.viewAligned`, not `.paging`.** `.paging` steps by the
@@ -198,15 +200,29 @@ and its explanation beside it. Each page scrolls on its own.
 - **`VerseFit`** steps the shloka 27 → 24 → 21pt until its longest word fits
   the page, then soft-hyphenates what still does not — a sandhi compound that
   cannot wrap used to be broken mid-word with no mark.
-- Short screens (< 500pt tall) fold the header into the footer, and the rail's
-  rows tighten. The welcome goes side by side (`WelcomeColumns`).
+- Short screens (< 500pt tall) fold the header into the footer. The rail picks
+  the first that fits with `ViewThatFits`: 52pt rows, 44pt rows, or a
+  scrolling column that flashes its indicator so the reader knows there is
+  more. The welcome goes side by side (`WelcomeColumns`).
+- While a panel is open the page behind it is dimmed (`Theme.scrim`) and
+  swallows taps; close the panel from its cross or the rail.
+  `RailFitUITests` covers both.
 
 ### Text size and the pinch
 
-Three sizes (`TextSize`: Medium, Large, Extra Large — 0, 1 and 3 Dynamic Type
-steps **over the reader's own system size**), applied to the pager only, so the
-chrome never moves under the fingers. A stored `small` opens as Medium. Changed
-by the footer button, Settings, ⌘+ / ⌘− on the Mac, or a pinch on the page:
+Four sizes (`TextSize`: Normal, Large, Larger, Largest — numbered 1–4, and 0,
+1, 2 and 3 Dynamic Type steps **over the reader's own system size**), applied
+to the pager only, so the chrome never moves under the fingers. Old stored
+values migrate in `TextSize(stored:)`: `small` and `medium` open as Normal,
+`extraLarge` as Largest. Changed by a pinch on the page, ⌘= / ⌘− on the Mac,
+or "Reading text" in Settings; Help explains the pinch.
+
+The footer's `SizeIndicator` shows which size is in use and is not a button:
+one numbered square (Devanagari digits in Sanskrit), which draws the other
+three out to its **right** while the size changes, then folds back. It opens
+rightwards because the previous-verse chevron sits on its left.
+
+Changing the size by pinch:
 
 - The page follows the fingers as a `scaleEffect` and lays out once, on
   release, at the nearest size (`TextZoom`, unit-tested).
