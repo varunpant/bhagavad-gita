@@ -4,6 +4,9 @@
 //
 
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// One shloka at a time.
 ///
@@ -30,6 +33,61 @@ struct ReaderView: View {
     private var compactChrome: Bool {
         ReaderLayout.usesCompactChrome(height: readerSize.height)
     }
+
+    /// The reader's own system text size. The reading size steps up from it,
+    /// and only the pager is drawn at the result — see `TextSize`.
+    @Environment(\.dynamicTypeSize) private var systemTypeSize
+
+    /// The Dynamic Type size the pages are drawn at: the setting, not the
+    /// size a pinch under way would land on — the pages lay out once, when
+    /// the fingers lift, and are only *drawn* larger until then.
+    private var readingType: DynamicTypeSize {
+        settings.textSize.dynamicTypeSize(over: systemTypeSize)
+    }
+
+    /// One page or two, decided once here and handed down, so the page and
+    /// the footer's switch cannot disagree.
+    private var layout: ReaderLayout {
+        ReaderLayout.make(
+            size: pageGeometry.size,
+            hasFold: pageGeometry.fold != nil,
+            isPhone: Self.isPhone,
+            isAccessibilitySize: readingType.isAccessibilitySize,
+            preference: settings.twoPages
+        )
+    }
+
+    private var offersTwoPages: Bool {
+        ReaderLayout.offersTwoPages(
+            size: pageGeometry.size,
+            hasFold: pageGeometry.fold != nil,
+            isPhone: Self.isPhone,
+            isAccessibilitySize: readingType.isAccessibilitySize
+        )
+    }
+
+    /// A phone, as opposed to an iPad or a Mac. The iPhone Duo is a phone.
+    private static var isPhone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
+
+    /// The Duo held half open, like a book: the header and footer step back.
+    @State private var isBookPosture = false
+
+    // The pinch. See `zoomGesture`.
+    @State private var pinch: Pinch?
+    @State private var pinchScale: CGFloat = 1
+    @State private var pinchAnchor: UnitPoint = .center
+    @State private var isPinchLocked = false
+    @State private var unlocking: Task<Void, Never>?
+
+    /// The text size in play: where a pinch would land while one is under
+    /// way, the setting otherwise.
+    private var shownTextSize: TextSize { pinch?.level ?? settings.textSize }
 
     private var language: ReadingLanguage { settings.language }
     private var isDevanagari: Bool { language.isDevanagari }
@@ -139,7 +197,9 @@ struct ReaderView: View {
             // the footer's row, and the header goes: two bars took a third of
             // the height a landscape phone has.
             if !chromeHidden, !compactChrome {
-                header.transition(.move(edge: .top).combined(with: .opacity))
+                header
+                    .opacity(isBookPosture ? 0.25 : 1)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             ScrollViewReader { pager in
@@ -148,13 +208,17 @@ struct ReaderView: View {
                     ForEach(library.verses) { verse in
                         ShlokaPage(
                             verse: verse, language: language, settings: settings,
-                            geometry: pageGeometry
+                            geometry: pageGeometry,
+                            twoPages: layout == .twoPage,
+                            fitScale: TextZoom.scale(settings.textSize, system: systemTypeSize)
                         )
                             .containerRelativeFrame(.horizontal)
                             .id(verse.id)
                     }
                 }
                 .scrollTargetLayout()
+                // One finger turns a page; two never do. See `OneFingerPaging`.
+                .background { OneFingerPaging() }
             }
             // Snap to each page, not to multiples of the scroll view's width.
             // `.paging` steps by the scroll view's full width, which on a phone
@@ -163,6 +227,19 @@ struct ReaderView: View {
             // page after page, and by chapter 2 the reader stopped between
             // two verses.
             .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+            // Two fingers down, and nothing scrolls: not the pager, and — the
+            // modifier reaches every scroll view inside — not the page either.
+            // Disabling a scroll view cancels a drag already under way, so the
+            // first finger's head start cannot carry on into a page turn.
+            .scrollDisabled(isPinchLocked)
+            // The reading size, on the pages alone. The header and the footer
+            // stay at the system size, so the controls never move under the
+            // fingers that are resizing the text.
+            .dynamicTypeSize(readingType)
+            // The page follows the fingers while they are down, as a drawing:
+            // nothing lays out again until they let go. Before the clip, so a
+            // page drawn larger is still cut at the pager's edge.
+            .scaleEffect(pinchScale, anchor: pinchAnchor)
             // A scroll view draws its content into the safe area either side,
             // so on a phone turned sideways the neighbouring verses showed in
             // the strips beside the Dynamic Island. The page ends where it ends.
@@ -177,7 +254,9 @@ struct ReaderView: View {
             // text on every frame of a page turn. The pager stands still.
             .onGeometryChange(for: PageGeometry.self) { PageGeometry($0) } action: {
                 pageGeometry = $0
+                if $0.fold != nil { settings.hasSeenFold = true }
             }
+            .simultaneousGesture(zoomGesture(pager))
             // A new width — a rotation, an unfold, a resized window — leaves the
             // paging offset where it was in the old points, which is part way
             // into some other verse. Put the reader back on the one it was on.
@@ -216,6 +295,7 @@ struct ReaderView: View {
                         let horizontal = value.translation.width
                         guard abs(horizontal) > abs(value.translation.height),
                               !drawer.isCoveringReader,
+                              !isPinchLocked,
                               value.startLocation.x > 40
                         else { return }
 
@@ -240,9 +320,13 @@ struct ReaderView: View {
             }
 
             if !chromeHidden {
-                footer.transition(.move(edge: .bottom).combined(with: .opacity))
+                footer
+                    .opacity(isBookPosture ? 0.25 : 1)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .onBookPostureChange { isBookPosture = $0 }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: isBookPosture)
         // The reveal targets sit above the page rather than being part of it, so
         // a horizontal swipe still reaches the pager underneath and turning the
         // page never brings the chrome back — only a deliberate tap does.
@@ -311,9 +395,9 @@ struct ReaderView: View {
                 ReadMeter(isRead: currentVerseID.map(readingProgress.hasRead) ?? false)
                 bookmarkButton
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
         .background(theme.background)
         .overlay(alignment: .bottom) {
@@ -329,7 +413,9 @@ struct ReaderView: View {
         } label: {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 17, weight: .regular))
-                .frame(width: 32, height: 32)
+                // 44pt, Apple's minimum target. The bar keeps its height: its
+                // padding gave up what the target took.
+                .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -370,6 +456,7 @@ struct ReaderView: View {
                     stepButton(direction: -1, symbol: "chevron.left", label: "Previous verse")
                     textSizeButton
                     Spacer()
+                    if offersTwoPages { spreadButton }
                     languageButton
                     stepButton(direction: 1, symbol: "chevron.right", label: "Next verse")
                     if compactChrome {
@@ -432,7 +519,9 @@ struct ReaderView: View {
         .accessibilityLabel("Switch to \(settings.language.toggled.accessibilityName)")
     }
 
-    /// Text size, cycled rather than picked: S → M → L → XL → S.
+    /// Text size, cycled rather than picked: M → L → XL → M. A pinch on the
+    /// page moves the same setting, and this shows where it would land while
+    /// the fingers are still down.
     ///
     /// A one-button cycle is the wrong control for a setting with no obvious
     /// order, and the right one for a setting that is nothing but an order. It
@@ -448,7 +537,7 @@ struct ReaderView: View {
             settings.textSize = settings.textSize.next
             if chromeRevealed { revealChrome() }
         } label: {
-            Text(settings.textSize.shortName(devanagari: isDevanagari))
+            Text(shownTextSize.shortName(devanagari: isDevanagari))
                 .font(isDevanagari ? .labelDevanagari : .label)
                 .foregroundStyle(theme.textSecondary)
                 // Wider than the script switch's box: "XL" and "अ+" are two
@@ -470,10 +559,33 @@ struct ReaderView: View {
         // The page is already redrawing at the new size; animating the label
         // too made the button the noisiest thing in a footer that is meant to
         // stay out of the way.
-        .animation(nil, value: settings.textSize)
+        .animation(nil, value: shownTextSize)
         .accessibilityIdentifier("textSizeButton")
         .accessibilityLabel(settings.textSize.accessibilityName)
         .accessibilityHint("Cycles to \(settings.textSize.next.accessibilityName)")
+    }
+
+    /// One page or two, where two are possible: a phone on its side, or an
+    /// open Duo held like a book. Writes the reader's choice, which then holds
+    /// on every phone and every rotation until they change it.
+    private var spreadButton: some View {
+        let isSpread = layout == .twoPage
+        return Button {
+            Haptics.selection()
+            settings.twoPages = !isSpread
+            if chromeRevealed { revealChrome() }
+        } label: {
+            Image(systemName: isSpread ? "book.pages.fill" : "book.pages")
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(theme.textSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("spreadButton")
+        .accessibilityLabel("Two pages")
+        .accessibilityValue(isSpread ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
     }
 
     private var bookmarkButton: some View {
@@ -491,7 +603,7 @@ struct ReaderView: View {
                 .foregroundStyle(
                     kept ? AnyShapeStyle(Brand.gradient) : AnyShapeStyle(theme.textSecondary)
                 )
-                .frame(width: 32, height: 32)
+                .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -513,6 +625,77 @@ struct ReaderView: View {
         .disabled(neighbour(direction) == nil)
         .opacity(neighbour(direction) == nil ? 0.25 : 1)
         .accessibilityLabel(label)
+    }
+
+    // MARK: - Pinch
+
+    /// Pinch to change the text size.
+    ///
+    /// The page scales smoothly under the fingers — a drawing, so nothing lays
+    /// out mid-gesture — and a light tap marks each size it passes. On release
+    /// it settles on the nearest of the three and lays out once, on the verse
+    /// it started on.
+    ///
+    /// **It cannot turn a page.** One finger is never involved: a swipe goes to
+    /// the pager exactly as before, because a pinch needs two. While two
+    /// fingers are down the pager is locked, and it stays locked a moment after
+    /// they lift: a pinch ends when the first finger leaves, and the one still
+    /// down must not become a page turn. And a two-finger touch can nudge the
+    /// pager before the pinch is recognised, so the reader is put back squarely
+    /// on the verse it started on.
+    private func zoomGesture(_ pager: ScrollViewProxy) -> some Gesture {
+        MagnifyGesture(minimumScaleDelta: 0.02)
+            .onChanged { value in
+                let system = systemTypeSize
+                var current = pinch ?? Pinch(start: settings.textSize, page: currentVerseID)
+                if pinch == nil {
+                    isPinchLocked = true
+                    unlocking?.cancel()
+                }
+                pinchAnchor = value.startAnchor
+                pinchScale = TextZoom.preview(from: current.start, scale: value.magnification, system: system)
+
+                let level = TextZoom.level(from: current.start, scale: value.magnification, system: system)
+                if level != current.level {
+                    current.level = level
+                    Haptics.selection()
+                }
+                let pastEnd = TextZoom.isPastEnd(from: current.start, scale: value.magnification, system: system)
+                if pastEnd, !current.isPastEnd { Haptics.edge() }
+                current.isPastEnd = pastEnd
+                pinch = current
+            }
+            .onEnded { _ in finishPinch(pager) }
+    }
+
+    private func finishPinch(_ pager: ScrollViewProxy) {
+        guard let finished = pinch else { return }
+        let system = systemTypeSize
+        // The size on screen this instant, as the page will be laid out at the
+        // landed size: the scale carries the difference, so letting go does
+        // not jump — the page eases from where the fingers left it.
+        let shown = TextZoom.points(finished.start, system: system) * pinchScale
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            if finished.level != settings.textSize {
+                settings.textSize = finished.level
+            }
+            pinchScale = shown / TextZoom.points(finished.level, system: system)
+            pinch = nil
+        }
+        unlocking = Task {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { pinchScale = 1 }
+            if let page = finished.page {
+                currentVerseID = page
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                    pager.scrollTo(page, anchor: .leading)
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            isPinchLocked = false
+        }
     }
 
     // MARK: - Position
@@ -574,6 +757,10 @@ private struct ShlokaPage: View {
     let language: ReadingLanguage
     let settings: Settings
     let geometry: PageGeometry
+    /// Two pages, as `ReaderLayout` decided for the whole reader.
+    let twoPages: Bool
+    /// How much larger than the default the text is drawn, for `VerseFit`.
+    let fitScale: CGFloat
     @Environment(\.theme) private var theme
 
     /// Decoded once per page, not once per read.
@@ -590,21 +777,28 @@ private struct ShlokaPage: View {
     private let words: [WordMeaning]
     private var isDevanagari: Bool { language.isDevanagari }
 
-    init(verse: Verse, language: ReadingLanguage, settings: Settings, geometry: PageGeometry) {
+    init(
+        verse: Verse, language: ReadingLanguage, settings: Settings,
+        geometry: PageGeometry, twoPages: Bool, fitScale: CGFloat
+    ) {
         self.verse = verse
         self.language = language
         self.settings = settings
         self.geometry = geometry
+        self.twoPages = twoPages
+        self.fitScale = fitScale
         self.words = verse.words(for: language)
     }
 
     /// Two pages only when there is something to put on the second one: with
     /// translation, meaning and word-by-word all switched off, a spread would
     /// be a shloka beside an empty page.
-    private func layout(for size: CGSize) -> ReaderLayout {
-        guard showsAnythingBelowTheShloka else { return .single }
-        return ReaderLayout.make(size: size)
+    private var layout: ReaderLayout {
+        twoPages && showsAnythingBelowTheShloka ? .twoPage : .single
     }
+
+    /// Word-by-word has a page of its own when it is on and this verse has it.
+    private var showsWords: Bool { settings.showWordByWord && !words.isEmpty }
 
     var body: some View {
         // The page's own size, not the pager's. They differ: on a phone turned
@@ -614,9 +808,9 @@ private struct ShlokaPage: View {
         // `GeometryReader` does not apply here: this is one verse, not a lazy
         // list whose laziness it would defeat.
         GeometryReader { proxy in
-            switch layout(for: proxy.size) {
+            switch layout {
             case .single:
-                page(minHeight: proxy.size.height)
+                page(size: proxy.size)
             case .twoPage:
                 spread(size: proxy.size)
             }
@@ -639,24 +833,27 @@ private struct ShlokaPage: View {
 
     // MARK: - Two pages
 
-    /// An open book: the shloka alone on the leading page, everything that
-    /// explains it on the trailing one, each scrolling on its own.
+    /// An open book, each page scrolling on its own.
+    ///
+    /// With word-by-word on: the shloka with its translation and meaning on
+    /// the leading page, every word on the trailing one — the verse read on
+    /// the left, studied on the right, as RigVeda lays a mantra. With it off,
+    /// the shloka alone on the left and what explains it on the right.
     ///
     /// Laid out around the fold where the device has one, so no line sits on
     /// the crease; around a hairline spine where it does not.
     private func spread(size: CGSize) -> some View {
         let fold = fold(inPageOf: size.width)
         let split = ReaderLayout.spread(width: size.width, fold: fold)
+        let measure = split.leading - 2 * ReaderLayout.pageMargin
 
         return HStack(spacing: 0) {
-            ScrollView(.vertical) {
-                shloka
-                    .padding(.horizontal, ReaderLayout.pageMargin)
-                    .padding(.vertical, 24)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: size.height, alignment: .center)
+            pageColumn(height: size.height) {
+                VStack(spacing: 30) {
+                    shloka(measure: measure)
+                    if showsWords { prose; notYet }
+                }
             }
-            .scrollIndicators(.hidden)
             .frame(width: split.leading)
 
             // The spine. Drawn only where there is no real one: on a Duo the
@@ -673,33 +870,48 @@ private struct ShlokaPage: View {
             }
             .frame(width: split.gutter)
 
-            ScrollView(.vertical) {
-                explanation
-                    .frame(maxWidth: 520)
-                    .padding(.horizontal, ReaderLayout.pageMargin)
-                    .padding(.vertical, 24)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: size.height, alignment: .center)
+            pageColumn(height: size.height) {
+                VStack(spacing: 30) {
+                    if showsWords {
+                        wordList
+                    } else {
+                        prose
+                        notYet
+                    }
+                    shareBar
+                }
+                .frame(maxWidth: 520)
             }
-            .scrollIndicators(.hidden)
             .frame(width: split.trailing)
         }
     }
 
-    /// Everything below the shloka, in the order the single page shows it.
-    private var explanation: some View {
-        VStack(spacing: 30) {
-            explanationBlocks
+    /// One page of a spread: centred while it is shorter than the screen,
+    /// scrolling once it is longer.
+    private func pageColumn(height: CGFloat, @ViewBuilder content: () -> some View) -> some View {
+        ScrollView(.vertical) {
+            content()
+                .padding(.horizontal, ReaderLayout.pageMargin)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: height, alignment: .center)
         }
+        .scrollIndicators(.hidden)
     }
 
     // MARK: - One page
 
-    private func page(minHeight: CGFloat) -> some View {
-        ScrollView(.vertical) {
+    private func page(size: CGSize) -> some View {
+        let minHeight = size.height
+        // The column's own measure: capped at 560, less its 32pt margins.
+        let measure = min(560, size.width - 64)
+        return ScrollView(.vertical) {
             VStack(spacing: 30) {
-                shloka
-                explanationBlocks
+                shloka(measure: measure)
+                prose
+                if settings.showWordByWord, !words.isEmpty { wordList }
+                notYet
+                shareBar
             }
             // A comfortable measure, centred — the text column never stretches
             // to fill a wide iPad or Mac window (specs.md section 13).
@@ -721,41 +933,52 @@ private struct ShlokaPage: View {
         .scrollIndicators(.hidden)
     }
 
+    /// Translation and meaning, whichever are switched on.
     @ViewBuilder
-    private var explanationBlocks: some View {
-                if settings.showTranslation, let translation = verse.translation(for: language) {
-                    section(isDevanagari ? "अनुवाद" : "TRANSLATION", body: translation)
-                }
+    private var prose: some View {
+        if settings.showTranslation, let translation = verse.translation(for: language) {
+            section(isDevanagari ? "अनुवाद" : "TRANSLATION", body: translation)
+        }
 
-                if settings.showMeaning, let meaning = verse.meaning(for: language) {
-                    section(isDevanagari ? "भावार्थ" : "MEANING", body: meaning)
-                }
+        if settings.showMeaning, let meaning = verse.meaning(for: language) {
+            section(isDevanagari ? "भावार्थ" : "MEANING", body: meaning)
+        }
+    }
 
-                if settings.showWordByWord, !words.isEmpty {
-                    wordList
-                }
+    @ViewBuilder
+    private var notYet: some View {
+        if !verse.isEnriched, showsAnythingBelowTheShloka {
+            notYetEnriched
+        }
+    }
 
-                if !verse.isEnriched, showsAnythingBelowTheShloka {
-                    notYetEnriched
-                }
-
-                // Last, under everything the reader has turned on. Sharing is
-                // what you do once you have finished with a verse, so the bar
-                // sits at the end of it rather than interrupting between the
-                // shloka and its translation.
-                if settings.showShareBar {
-                    ShareBar(verse: verse, language: language)
-                        .padding(.top, 4)
-                }
+    /// Last, under everything the reader has turned on. Sharing is what you
+    /// do once you have finished with a verse, so the bar sits at the end of
+    /// it rather than interrupting between the shloka and its translation.
+    @ViewBuilder
+    private var shareBar: some View {
+        if settings.showShareBar {
+            ShareBar(verse: verse, language: language)
+                .padding(.top, 4)
+        }
     }
 
     // MARK: - Blocks
 
-    private var shloka: some View {
-        VStack(spacing: 14) {
-            ForEach(Array(verse.displayLines(for: language).enumerated()), id: \.offset) { _, line in
+    /// The shloka, stepped down until its longest word fits `measure` — see
+    /// `VerseFit`. A word that cannot wrap and does not fit used to be broken
+    /// mid-word with no mark at all.
+    private func shloka(measure: CGFloat) -> some View {
+        let fit = VerseFit(
+            lines: verse.displayLines(for: language),
+            devanagari: isDevanagari,
+            measure: measure,
+            scale: fitScale
+        )
+        return VStack(spacing: 14) {
+            ForEach(Array(fit.lines.enumerated()), id: \.offset) { _, line in
                 Text(line)
-                    .font(isDevanagari ? .shloka : .shlokaLatin)
+                    .font(.shloka(size: fit.size, devanagari: isDevanagari))
                     .foregroundStyle(theme.textPrimary)
                     .multilineTextAlignment(.center)
                     .lineSpacing(10)
@@ -876,7 +1099,7 @@ private struct ShlokaPage: View {
              ? "इस श्लोक का अनुवाद और शब्दार्थ अभी तैयार नहीं हुआ है।"
              : "Translation and word meanings for this verse have not been generated yet.")
             .font(isDevanagari ? .labelDevanagari : .label)
-            .foregroundStyle(theme.textSecondary.opacity(0.7))
+            .foregroundStyle(theme.textSecondary)
             .multilineTextAlignment(.center)
             .padding(.top, 8)
     }
@@ -913,7 +1136,7 @@ nonisolated struct PageGeometry: Equatable, Sendable {
         fold = Self.fold(in: proxy)
     }
 
-    private static func fold(in proxy: GeometryProxy) -> ClosedRange<CGFloat>? {
+    static func fold(in proxy: GeometryProxy) -> ClosedRange<CGFloat>? {
         #if os(iOS)
         if #available(iOS 27.1, *) {
             // Inactive as well as active: a Duo lying flat still has a crease
@@ -929,6 +1152,59 @@ nonisolated struct PageGeometry: Equatable, Sendable {
         }
         #endif
         return nil
+    }
+}
+
+// MARK: - One finger pages
+
+#if os(iOS)
+/// Makes the pager's own swipe a one-finger gesture.
+///
+/// A pinch is rarely symmetrical — the thumb stays, the finger moves — so the
+/// point between the two fingers slides sideways, which a scroll view can
+/// read as the start of a swipe before the pinch has been recognised.
+/// Locking the pager once the pinch is under way (`isPinchLocked`) is too late
+/// for that. A pan that only ever counts one finger cannot start on two, so
+/// the pinch gets every two-finger touch and the swipe every one-finger one.
+///
+/// SwiftUI has no modifier for it, so this finds the pager from inside its
+/// own content: the nearest scroll view above it. The page's own vertical
+/// scroll views are below it and are left as they are.
+private struct OneFingerPaging: UIViewRepresentable {
+    func makeUIView(context: Context) -> Probe { Probe() }
+    func updateUIView(_ uiView: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            isUserInteractionEnabled = false
+            var view = superview
+            while let current = view, !(current is UIScrollView) { view = current.superview }
+            (view as? UIScrollView)?.panGestureRecognizer.maximumNumberOfTouches = 1
+        }
+    }
+}
+#else
+/// The Mac pages with a trackpad's two-finger swipe, which is not a pinch.
+private struct OneFingerPaging: View {
+    var body: some View { Color.clear }
+}
+#endif
+
+// MARK: - Pinch
+
+/// A pinch under way: the size it started from, the size it would land on now,
+/// and the verse it began on.
+private struct Pinch {
+    let start: TextSize
+    let page: Int?
+    var level: TextSize
+    var isPastEnd = false
+
+    init(start: TextSize, page: Int?) {
+        self.start = start
+        self.page = page
+        self.level = start
     }
 }
 

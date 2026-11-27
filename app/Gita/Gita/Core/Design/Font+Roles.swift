@@ -70,6 +70,14 @@ extension Font {
             .weight(latinDisplay)
     }
 
+    /// The shloka at a stepped-down size, for a verse whose longest word does
+    /// not fit the page at full size. See `VerseFit`.
+    static func shloka(size: CGFloat, devanagari isDevanagari: Bool) -> Font {
+        isDevanagari
+            ? .custom(devanagari, size: size, relativeTo: .title2).weight(devanagariBody)
+            : .custom(latin, size: size, relativeTo: .title2).weight(latinDisplay)
+    }
+
     /// Chapter and verse reference, e.g. "2.47".
     static var verseReference: Font {
         .custom(devanagari, size: 15, relativeTo: .subheadline)

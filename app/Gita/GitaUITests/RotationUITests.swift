@@ -27,7 +27,9 @@ final class RotationUITests: XCTestCase {
 
     func testRotatingKeepsTheVerse() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-resetSettings", "-skipSplash", "-startInEnglish"]
+        // Two pages on its side, so the turned page has a leading page to be
+        // on — one page is the default there, and centres like an upright one.
+        app.launchArguments += ["-resetSettings", "-skipSplash", "-startInEnglish", "-twoPages"]
         app.launch()
 
         let reference = app.staticTexts["verseReference"]

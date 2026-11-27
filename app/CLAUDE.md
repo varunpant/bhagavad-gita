@@ -163,26 +163,59 @@ attributed-string building or date formatting inside `body`. Precompute on load.
 
 ## Layout across screens
 
-The reader picks its arrangement from **its own size**, never from the device —
-`Core/Design/ReaderLayout.swift`, a pure function with a table of every screen
-in `ReaderLayoutTests`. Landscape with room for two ~290pt pages reads as an
-open book (shloka on the leading page, everything else on the trailing one);
-everything else is the single column. Rotation, an iPhone Duo unfolding and a
-resized Mac window all reduce to "the size changed".
+One page or two is decided in **one** place, `Core/Design/ReaderLayout.swift`,
+a pure function tested as a table of every screen in `ReaderLayoutTests`, so
+the page, the footer's switch and the drawer cannot disagree. The rule is
+RigVeda's:
 
-- **iPhone Duo.** The open screen's hinge comes from
+| Where | Two pages | Default |
+| --- | --- | --- |
+| Open iPhone Duo, held like a book (crease top to bottom) | offered | **on** |
+| Any other phone on its side, ≥ 2 × 290pt + margins | offered | off |
+| Upright phone, closed Duo, open Duo held upright | never | — |
+| iPad, Mac, any accessibility text size | never | — |
+
+The reader's choice is `Settings.twoPages` (`nil` = the device's default), set
+from the footer's book button or Settings ("Two pages on its side", phones
+only). On a spread, with word-by-word on: shloka + translation + meaning on the
+leading page, word-by-word on the trailing one; with it off, the shloka alone
+and its explanation beside it. Each page scrolls on its own.
+
+- **iPhone Duo.** The crease comes from
   `GeometryProxy.reservedRegions(kind: .division)` (iOS 27.1), read on the
-  *pager* — never on a page, which moves while it is swiped — and the two pages
-  are laid either side of it. `UIScreen.main` reports the closed screen even
-  while the app is on the open one; do not use it.
+  *pager* — never on a page, which moves while it is swiped — and the pages are
+  laid either side of it. `UIScreen.main` reports the closed screen even while
+  the app is on the open one; do not use it. On an open Duo the rail and its
+  panels lie over the left page and the verse does not slide. Half open (book
+  posture, `onBookPostureChange`) the header and footer fade to 25% — hinge
+  data drives chrome, never layout.
 - **The pager snaps with `.viewAligned`, not `.paging`.** `.paging` steps by the
   scroll view's full width, which in landscape includes the Dynamic Island's
   inset while each page is only the safe-area width; the error grew page by
   page until the reader stopped between two verses after a rotation.
   `RotationUITests` checks where the page *is*, not just which verse the reader
   thinks it is on.
+- **`VerseFit`** steps the shloka 27 → 24 → 21pt until its longest word fits
+  the page, then soft-hyphenates what still does not — a sandhi compound that
+  cannot wrap used to be broken mid-word with no mark.
 - Short screens (< 500pt tall) fold the header into the footer, and the rail's
   rows tighten. The welcome goes side by side (`WelcomeColumns`).
+
+### Text size and the pinch
+
+Three sizes (`TextSize`: Medium, Large, Extra Large — 0, 1 and 3 Dynamic Type
+steps **over the reader's own system size**), applied to the pager only, so the
+chrome never moves under the fingers. A stored `small` opens as Medium. Changed
+by the footer button, Settings, ⌘+ / ⌘− on the Mac, or a pinch on the page:
+
+- The page follows the fingers as a `scaleEffect` and lays out once, on
+  release, at the nearest size (`TextZoom`, unit-tested).
+- **A pinch cannot turn a page.** The pager's pan is set to one touch
+  (`OneFingerPaging`), and while two fingers are down `scrollDisabled` locks
+  it, staying locked 250ms after they lift; the reader is then put back on the
+  verse the pinch started on. `PinchUITests` pinches *on the verse* — pinched
+  on the whole window, XCUITest's fingers start near the corners and one taps
+  a footer chevron, which looks exactly like a pinch turning the page.
 
 ## Data layer
 

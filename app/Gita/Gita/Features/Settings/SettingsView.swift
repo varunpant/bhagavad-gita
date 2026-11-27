@@ -67,6 +67,15 @@ struct SettingsView: View {
         #endif
     }
 
+    /// The reader's choice, or this device's default until they make one —
+    /// two pages on an open iPhone Duo, one on any other phone.
+    private var twoPages: Binding<Bool> {
+        Binding(
+            get: { settings.twoPages ?? settings.hasSeenFold },
+            set: { settings.twoPages = $0 }
+        )
+    }
+
     private var form: some View {
         @Bindable var settings = settings
 
@@ -113,6 +122,17 @@ struct SettingsView: View {
                             .accessibilityIdentifier("toggleShareBar")
                         caption("A link and an image button beneath each shloka.")
                     }
+                    #if os(iOS)
+                    // Phones only: an iPad and a Mac always read one centred
+                    // column, so the switch would do nothing there.
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Toggle(isOn: twoPages) { label("Two pages on its side") }
+                                .accessibilityIdentifier("toggleTwoPages")
+                            caption("The verse and its meaning on the left, word by word on the right.")
+                        }
+                    }
+                    #endif
                 } header: {
                     heading("Reading")
                 }

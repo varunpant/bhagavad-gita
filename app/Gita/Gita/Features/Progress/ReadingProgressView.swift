@@ -252,7 +252,7 @@ struct ReadingProgressView: View {
                 Text(Int.ratio(count.earned, of: count.total, devanagari: isDevanagari))
                     .font(isDevanagari ? .labelDevanagari : .label)
                     .monospacedDigit()
-                    .foregroundStyle(theme.textSecondary.opacity(0.7))
+                    .foregroundStyle(theme.textSecondary)
             }
         }
         .padding(.horizontal, 16)

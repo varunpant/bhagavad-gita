@@ -52,7 +52,7 @@ struct BookmarksView: View {
             if count > 0 {
                 Text(count.digits(devanagari: isDevanagari))
                     .font(.label)
-                    .foregroundStyle(theme.textSecondary.opacity(0.7))
+                    .foregroundStyle(theme.textSecondary)
             }
         }
     }

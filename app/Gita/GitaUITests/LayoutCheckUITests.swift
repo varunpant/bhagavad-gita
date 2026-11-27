@@ -52,6 +52,16 @@ final class LayoutCheckUITests: XCTestCase {
         try shoot("reader-landscape", .landscapeLeft, ["-showWordByWord"], until: "verseReference")
     }
 
+    func testReaderTwoPages() throws {
+        try shoot("reader-two-pages", .landscapeLeft, ["-showWordByWord", "-twoPages"], until: "verseReference")
+    }
+
+    func testReaderTwoPagesEnglishXL() throws {
+        try shoot("reader-two-pages-en-xl", .landscapeLeft,
+                  ["-startInEnglish", "-showWordByWord", "-twoPages", "-forceTextSize", "extraLarge"],
+                  until: "verseReference")
+    }
+
     func testRailLandscape() throws {
         try shoot("rail-landscape", .landscapeLeft, ["-startInEnglish", "-openMenu"], until: "languageToggle")
     }

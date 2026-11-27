@@ -34,8 +34,10 @@ enum Fonts {
     /// and friends — the PostScript names, which are not worth writing out.
     /// Asking for the *family* and then a weight lets CoreText pick the
     /// instance, so the roles below stay readable.
-    static let latin = "Inter"
-    static let devanagari = "Noto Sans Devanagari"
+    /// `nonisolated` so `VerseFit`, which measures off the main actor's
+    /// say-so, can name the faces it measures in.
+    nonisolated static let latin = "Inter"
+    nonisolated static let devanagari = "Noto Sans Devanagari"
 
     /// Whether both faces are actually available to draw with.
     ///

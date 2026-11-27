@@ -51,9 +51,15 @@ enum Theme: String, Sendable {
         }
     }
 
+    /// Captions, references, counts and glosses.
+    ///
+    /// Not `.secondary`: the system's secondary label is 3.4:1 on white, under
+    /// the 4.5:1 Apple asks for text up to 17pt. Primary at 62% is 6.2:1 on
+    /// white and 8:1 on black. Nothing should fade it further — text drawn in
+    /// this colour is already as light as it may be.
     var textSecondary: Color {
         switch self {
-        case .light, .dark: .secondary
+        case .light, .dark: Color.primary.opacity(0.62)
         case .sepia: Color(hex: 0x6E5C43)
         }
     }

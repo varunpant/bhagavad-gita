@@ -5,27 +5,32 @@
 
 import CoreGraphics
 
-/// How a verse page is arranged, decided from the space it has — never from
-/// the kind of device it is on.
+/// Whether the reader shows one page or two, decided in one place so the page,
+/// the footer's switch and the drawer can never disagree about it — and so the
+/// whole rule can be tested without a screen.
 ///
-/// The same rule `PanelColumns` follows, for the same reason: an iPad in Split
-/// View is as narrow as a phone, a Mac window is any shape at all, and on the
-/// iPhone Duo `UIScreen.main` keeps reporting the closed screen while the app
-/// is on the open one. The only measurement that is true everywhere is the
-/// reader's own size, so rotating, folding and resizing a window all reduce to
-/// "the size changed" and land here.
+/// Two pages are a phone thing. They are offered:
 ///
-/// Pure and `nonisolated` so the whole table can be tested without a view.
+/// - on an open iPhone Duo held like a book, whose crease runs top to bottom —
+///   and there they are the default, because the crease is already a gutter;
+/// - on any other phone turned on its side, where they are the reader's choice
+///   and start off.
+///
+/// Never upright, never on iPad or the Mac (a tall, centred column is the
+/// better read on a large screen), and never at an accessibility text size,
+/// where each page would hold a word or two a line. The open Duo held upright
+/// has its crease running *across*, which `PageGeometry` does not report as a
+/// fold, so it reads as one page that scrolls as a whole.
+///
+/// The decision comes from measurements and the idiom, never from the device
+/// model: on the Duo `UIScreen.main` keeps reporting the closed screen while
+/// the app is on the open one.
 nonisolated enum ReaderLayout: Equatable, Sendable {
-    /// One centred column: the shloka, then everything below it. A phone in
-    /// portrait, the closed Duo, a narrow iPad split, any tall window.
+    /// One centred column: the shloka, then everything below it.
     case single
 
-    /// Two pages side by side, like an open book: the shloka on the leading
-    /// page, its translation, meaning and word-by-word on the trailing one.
-    /// Any window that is wider than it is tall and has room for two readable
-    /// columns — a phone or iPad turned sideways, the open Duo, a wide Mac
-    /// window.
+    /// Two pages side by side, like an open book. See `ShlokaPage.spread` for
+    /// what goes on each.
     case twoPage
 
     /// The narrowest a page may be and still set a shloka line without
@@ -36,16 +41,42 @@ nonisolated enum ReaderLayout: Equatable, Sendable {
     /// there is no fold to lay them around.
     static let pageMargin: CGFloat = 20
 
-    /// Picks the arrangement for a reader of `size`.
+    /// Whether two pages are possible here at all — which is also whether the
+    /// footer offers the switch.
     ///
-    /// Two pages only when the window is landscape *and* each page would be
-    /// at least `minimumPageWidth` — an iPhone SE turned sideways (667pt) just
-    /// clears it, a portrait iPad (wider than any phone, but taller still)
-    /// does not get it, because a tall single column is the better read there.
-    static func make(size: CGSize) -> ReaderLayout {
-        guard size.width > size.height else { return .single }
-        let twoPages = 2 * minimumPageWidth + 4 * pageMargin
-        return size.width >= twoPages ? .twoPage : .single
+    /// - Parameters:
+    ///   - size: the pager's size.
+    ///   - hasFold: an open Duo's crease runs top to bottom through the pager.
+    ///   - isPhone: an iPhone, the Duo included, rather than an iPad or a Mac.
+    ///   - isAccessibilitySize: the reading text is at an accessibility size.
+    static func offersTwoPages(
+        size: CGSize,
+        hasFold: Bool,
+        isPhone: Bool,
+        isAccessibilitySize: Bool
+    ) -> Bool {
+        guard !isAccessibilitySize else { return false }
+        if hasFold { return true }
+        guard isPhone, size.width > size.height else { return false }
+        return size.width >= 2 * minimumPageWidth + 4 * pageMargin
+    }
+
+    /// The arrangement for a reader of `size`.
+    ///
+    /// `preference` is the reader's own choice; nil means they have not made
+    /// one, and the device's default stands — two pages across a crease, one
+    /// on a phone on its side.
+    static func make(
+        size: CGSize,
+        hasFold: Bool,
+        isPhone: Bool,
+        isAccessibilitySize: Bool,
+        preference: Bool?
+    ) -> ReaderLayout {
+        guard offersTwoPages(size: size, hasFold: hasFold, isPhone: isPhone,
+                             isAccessibilitySize: isAccessibilitySize)
+        else { return .single }
+        return (preference ?? hasFold) ? .twoPage : .single
     }
 
     /// Whether the reader's top bar should fold into its footer.

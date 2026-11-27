@@ -164,12 +164,14 @@ final class ScreenshotUITests: XCTestCase {
 
     #if os(iOS)
     /// 6, 7 — the open book: the same 2.47 laid out as two pages, shot in
-    /// landscape. On a phone or iPad this is the reader turned sideways; on the
+    /// landscape. On a phone this is the reader turned sideways; on the
     /// open iPhone Duo it is the inner screen's natural way up, and these two
     /// are its first panels.
     func test6SpreadSanskrit() throws {
         rotate(to: .landscapeLeft)
-        let app = launch([])
+        // Two pages are the reader's choice on a phone on its side, so the
+        // shot makes it, as a reader would with the footer's switch.
+        let app = launch(["-twoPages"])
         XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
         openVerse(2, 47, in: app)
         try capture("6-spread-sanskrit")
@@ -177,7 +179,7 @@ final class ScreenshotUITests: XCTestCase {
 
     func test7SpreadEnglish() throws {
         rotate(to: .landscapeLeft)
-        let app = launch(["-startInEnglish"])
+        let app = launch(["-startInEnglish", "-twoPages"])
         XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
         openVerse(2, 47, in: app)
         try capture("7-spread-english")
@@ -243,7 +245,7 @@ final class ScreenshotUITests: XCTestCase {
         // 0 — the book, open at its first verse, in Devanagari.
         tour.beat("opening")
         tour.show()
-        Thread.sleep(forTimeInterval: 1.9)
+        Thread.sleep(forTimeInterval: 1.5)
 
         // 1 — down the page: translation, meaning, then every word explained.
         //
@@ -255,7 +257,7 @@ final class ScreenshotUITests: XCTestCase {
         tour.beat("verse")
         app.swipeUp()
         tour.show()
-        Thread.sleep(forTimeInterval: 2.0)
+        Thread.sleep(forTimeInterval: 1.6)
 
         // 2 — the script switch, which lives on the rail because it changes the
         // whole app rather than the page.
@@ -278,7 +280,7 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Chapter 1 · Verse 1"].waitForExistence(timeout: 5),
                       "the language did not switch")
         tour.show()
-        Thread.sleep(forTimeInterval: 2.0)
+        Thread.sleep(forTimeInterval: 1.6)
 
         // 3 — the contents, held long enough for the gold rings to register.
         //
@@ -296,7 +298,7 @@ final class ScreenshotUITests: XCTestCase {
         tour.show()
         // The ringed verses are what this pause is for. Nothing moves; the eye
         // is doing the work.
-        Thread.sleep(forTimeInterval: 2.0)
+        Thread.sleep(forTimeInterval: 1.6)
 
         // 4 — search, from the rail, which is still open beside the contents.
         tour.beat("search")

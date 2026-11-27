@@ -33,6 +33,14 @@ struct DrawerContainer<Content: View>: View {
 
     private let content: Content
 
+    /// The crease of an open iPhone Duo, nil everywhere else. With one, the rail
+    /// and its panels take the left page and the page does not slide: sliding
+    /// it would push the left page's text across the crease, and the verse on
+    /// the right page stays readable while a panel is open.
+    @State private var fold: ClosedRange<CGFloat>?
+
+    private var leftPageWidth: CGFloat? { fold?.lowerBound }
+
     init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
@@ -45,7 +53,11 @@ struct DrawerContainer<Content: View>: View {
             // coloured surface; the space around the page stays the theme's.
             theme.background.ignoresSafeArea()
 
-            rail
+            // Under the page, which slides aside to reveal it — except on an
+            // open Duo, where the page stays put and the rail is laid over it.
+            if leftPageWidth == nil {
+                rail
+            }
 
             // Offset only — no clip. Clipping the page meant animating how much
             // of it was cut, and because the page paints past its own bounds to
@@ -68,13 +80,13 @@ struct DrawerContainer<Content: View>: View {
                             .accessibilityAddTraits(.isButton)
                     }
                 }
-                .offset(x: drawer.isOpen ? railWidth : 0)
+                .offset(x: drawer.isOpen && leftPageWidth == nil ? railWidth : 0)
                 // No drop shadow: cast around the whole page it smudged grey
                 // onto the background above and below the rounded corners. The
                 // separation the rail needs is only along the page's left edge,
                 // so that is the only place anything is drawn.
                 .overlay(alignment: .leading) {
-                    if drawer.isOpen {
+                    if drawer.isOpen, leftPageWidth == nil {
                         LinearGradient(
                             colors: [.black.opacity(0.10), .clear],
                             startPoint: .leading, endPoint: .trailing
@@ -123,10 +135,22 @@ struct DrawerContainer<Content: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
+            // On an open Duo the panel ends at the crease.
+            .frame(maxWidth: leftPageWidth.map { max($0 - railWidth, 0) } ?? .infinity)
             .padding(.leading, railWidth)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .ignoresSafeArea(edges: .bottom)
             .allowsHitTesting(drawer.panel != nil)
             .zIndex(1)
+
+            if leftPageWidth != nil, drawer.isOpen {
+                rail
+                    .transition(.move(edge: .leading))
+                    .zIndex(2)
+            }
+        }
+        .onGeometryChange(for: ClosedRange<CGFloat>?.self) { PageGeometry.fold(in: $0) } action: {
+            fold = $0
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.32), value: drawer.isOpen)
         .animation(reduceMotion ? nil : .snappy(duration: 0.30), value: drawer.panel)

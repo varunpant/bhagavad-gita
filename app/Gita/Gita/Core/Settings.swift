@@ -34,48 +34,85 @@ enum ThemePreference: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Reading text size. Rides on Dynamic Type rather than reinventing scaling —
-/// every font role is declared with `relativeTo:`, so one setting moves the
-/// shloka, the prose and the glosses together and in proportion.
-enum TextSize: String, CaseIterable, Identifiable, Sendable {
-    case small, medium, large, extraLarge
+/// Reading text size: the reader's own system text size, or one or three
+/// Dynamic Type steps above it.
+///
+/// Rides on Dynamic Type rather than reinventing scaling — every font role is
+/// declared with `relativeTo:`, so one setting moves the shloka, the prose and
+/// the glosses together and in proportion.
+///
+/// **Only the reading page follows it.** The header, the footer, the rail and
+/// the panels stay at the system size, so the controls never move under the
+/// fingers that are pinching the text. It used to be applied at the app's
+/// root, which also *replaced* the system size outright: a reader who had set
+/// larger text in iOS got the app's ladder instead of theirs.
+///
+/// Three sizes, not four. Small went: the complaint about the page was that it
+/// read too small and too light, and nobody asked for it to be smaller than
+/// the system's own default. A reader saved on Small opens on Medium.
+nonisolated enum TextSize: String, CaseIterable, Identifiable, Sendable {
+    case medium, large, extraLarge
 
     var id: String { rawValue }
 
+    /// A stored value, including the four-size ladder this replaced.
+    init?(stored raw: String) {
+        if raw == "small" { self = .medium; return }
+        self.init(rawValue: raw)
+    }
+
     var displayName: String {
         switch self {
-        case .small: "Small"
         case .medium: "Medium"
         case .large: "Large"
         case .extraLarge: "Extra Large"
         }
     }
 
-    /// The next size round the loop, for the reader's one-button cycle.
-    ///
-    /// It walks all four cases rather than a friendlier three: the button and
-    /// the Settings picker write one value, so a cycle that could not reach
-    /// Extra Large would silently move a reader who had chosen it there.
-    var next: TextSize {
-        let all = TextSize.allCases
-        let index = all.firstIndex(of: self) ?? 0
-        return all[(index + 1) % all.count]
+    /// Dynamic Type steps above the reader's system size. At the system
+    /// default these are the sizes the app has always drawn: Large, Extra
+    /// Large, Extra Extra Extra Large.
+    var steps: Int {
+        switch self {
+        case .medium: 0
+        case .large: 1
+        case .extraLarge: 3
+        }
     }
 
-    /// The letter on that button — the size it is *at*, not the one it is going
-    /// to, which is where this parts company with the language toggle. A script
-    /// switch has one other state and naming it is an instruction; a size has
-    /// four, and a control that showed the next one could never tell you where
-    /// you are.
+    /// The Dynamic Type size the reading page is drawn at, over the system's.
+    ///
+    /// Stepping can carry a large system size into the accessibility sizes,
+    /// which is right — that is where a reader asking for more ends up — and
+    /// it caps at the largest there is.
+    func dynamicTypeSize(over system: DynamicTypeSize) -> DynamicTypeSize {
+        let all = DynamicTypeSize.allCases
+        let index = all.firstIndex(of: system) ?? all.firstIndex(of: .large) ?? 0
+        return all[min(index + steps, all.count - 1)]
+    }
+
+    /// The size one step away, or nil past either end — for the pinch and
+    /// the Mac's ⌘+ and ⌘−, which stop at the ends rather than wrap.
+    func stepped(by delta: Int) -> TextSize? {
+        let all = TextSize.allCases
+        guard let index = all.firstIndex(of: self), all.indices.contains(index + delta)
+        else { return nil }
+        return all[index + delta]
+    }
+
+    /// The next size round the loop, for the footer's one-button cycle.
+    var next: TextSize { stepped(by: 1) ?? TextSize.allCases[0] }
+
+    /// The letters on that button — the size it is *at*, not the one it is
+    /// going to. A script switch has one other state and naming it is an
+    /// instruction; a size has three, and a control that showed the next one
+    /// could never tell you where you are.
     ///
     /// Letters rather than `textformat.size`, which was tried: the symbol's
     /// Devanagari cut (`textformat.size.hi`) draws a small क beside a large
-    /// one, and at this size the two are close enough — and joined enough by
-    /// the shirorekha — to read as a word rather than as a size ramp. A letter
-    /// that says which of the four you are on beats a glyph that says none.
+    /// one, and at this size the two read as a word rather than as a ramp.
     func shortName(devanagari: Bool) -> String {
         switch self {
-        case .small: devanagari ? "छो" : "S"
         case .medium: devanagari ? "म" : "M"
         case .large: devanagari ? "ब" : "L"
         case .extraLarge: devanagari ? "अ+" : "XL"
@@ -84,19 +121,9 @@ enum TextSize: String, CaseIterable, Identifiable, Sendable {
 
     var accessibilityName: String {
         switch self {
-        case .small: "Small text"
         case .medium: "Medium text"
         case .large: "Large text"
         case .extraLarge: "Extra large text"
-        }
-    }
-
-    var dynamicTypeSize: DynamicTypeSize {
-        switch self {
-        case .small: .small
-        case .medium: .large           // the system default
-        case .large: .xLarge
-        case .extraLarge: .xxxLarge
         }
     }
 }
@@ -111,6 +138,19 @@ final class Settings {
     var theme: ThemePreference = .system { didSet { persist(theme.rawValue, .theme) } }
     var language: ReadingLanguage = .sanskrit { didSet { persist(language.rawValue, .language) } }
     var textSize: TextSize = .medium { didSet { persist(textSize.rawValue, .textSize) } }
+
+    /// Two pages on a phone on its side, or across an open Duo's crease. Nil
+    /// until the reader chooses, and then the device's default stands — see
+    /// `ReaderLayout.make`. One choice for both, as the reader sees one
+    /// switch.
+    var twoPages: Bool? {
+        didSet { persist(twoPages.map { $0 ? "1" : "0" } ?? "", .twoPages) }
+    }
+
+    /// Whether this screen has shown an iPhone Duo's crease this session, so
+    /// Settings can show the switch at the Duo's default rather than at a
+    /// phone's. Not stored: it is what the device is, not a choice.
+    var hasSeenFold = false
 
     /// Which blocks the reader draws beneath the shloka.
     ///
@@ -167,6 +207,7 @@ final class Settings {
         case showTranslation, showMeaning, showWordByWord
         case dailyReminder, reminderMinutes
         case lastVerseID, immersiveReading, showShareBar, hasSeenWelcome
+        case twoPages
     }
 
     init(store: UserDatabase? = nil) {
@@ -181,6 +222,9 @@ final class Settings {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-startInEnglish") {
                 language = .english
+            }
+            if ProcessInfo.processInfo.arguments.contains("-twoPages") {
+                twoPages = true
             }
             if ProcessInfo.processInfo.arguments.contains("-immersive") {
                 immersiveReading = true
@@ -203,13 +247,12 @@ final class Settings {
                let forced = ThemePreference(rawValue: arguments[index + 1]) {
                 theme = forced
             }
-            // The reading size is pinned by the app itself
-            // (`GitaApp` applies `.dynamicTypeSize`), so the simulator's own
-            // `-UICTContentSizeCategoryOverride` cannot reach it. Design checks
-            // that need a large size have to set this instead.
+            // The reading size steps up from the system's, so the simulator's
+            // own `-UICTContentSizeCategoryOverride` moves it too — but design
+            // checks that want one of the app's sizes say so here.
             if let index = arguments.firstIndex(of: "-forceTextSize"),
                index + 1 < arguments.count,
-               let forced = TextSize(rawValue: arguments[index + 1]) {
+               let forced = TextSize(stored: arguments[index + 1]) {
                 textSize = forced
             }
             #endif
@@ -225,7 +268,8 @@ final class Settings {
 
         if let raw = values[Key.theme.rawValue], let value = ThemePreference(rawValue: raw) { theme = value }
         if let raw = values[Key.language.rawValue], let value = ReadingLanguage(rawValue: raw) { language = value }
-        if let raw = values[Key.textSize.rawValue], let value = TextSize(rawValue: raw) { textSize = value }
+        if let raw = values[Key.textSize.rawValue], let value = TextSize(stored: raw) { textSize = value }
+        twoPages = values[Key.twoPages.rawValue].flatMap { $0.isEmpty ? nil : $0 == "1" }
         showTranslation = values[Key.showTranslation.rawValue].map { $0 == "1" } ?? true
         showMeaning = values[Key.showMeaning.rawValue].map { $0 == "1" } ?? true
         showWordByWord = values[Key.showWordByWord.rawValue].map { $0 == "1" } ?? false

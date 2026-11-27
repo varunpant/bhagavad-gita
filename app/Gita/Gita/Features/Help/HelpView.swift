@@ -103,7 +103,7 @@ struct HelpView: View {
                  : "Everything stays on your device. There is no account, no advertising and no tracking.")
                 .font(isDevanagari ? .labelDevanagari : .label)
                 .tracking(isDevanagari ? 0 : 0.4)
-                .foregroundStyle(theme.textSecondary.opacity(0.75))
+                .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -190,8 +190,8 @@ struct HelpTopic: Identifiable, Sendable {
         HelpTopic(
             id: 9, symbol: "textformat.size",
             titleSa: "रूप और अक्षर-आकार", titleEn: "Appearance and text size",
-            bodySa: "सेटिंग्स में प्रकाश, अंधकार या सेपिया चुनें, और अपनी सुविधा का अक्षर-आकार तय करें। ऐप का हर पृष्ठ उसी रूप में ढल जाता है।",
-            bodyEn: "Choose Light, Dark or Sepia in Settings, and set the text size that suits you. Every page in the app follows that choice."
+            bodySa: "सेटिंग्स में प्रकाश, अंधकार या सेपिया चुनें। श्लोक का अक्षर-आकार तीन में से चुनें — नीचे के बटन से, सेटिंग्स से, या पृष्ठ पर दो उँगलियों से फैलाकर या सिकोड़कर। एक उँगली से पन्ना पलटता है, दो से आकार बदलता है।",
+            bodyEn: "Choose Light, Dark or Sepia in Settings. The verse comes in three text sizes: change it with the button at the foot of the page, in Settings, or by pinching the page with two fingers. One finger turns the page; two change the size."
         ),
         HelpTopic(
             id: 10, symbol: "character",

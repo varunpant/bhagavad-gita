@@ -288,7 +288,7 @@ struct TableOfContentsView: View {
             Text(Int.ratio(read, of: chapter.verseCount, devanagari: isDevanagari))
                 .font(isDevanagari ? .labelDevanagari : .label)
                 .monospacedDigit()
-                .foregroundStyle(theme.textSecondary.opacity(0.7))
+                .foregroundStyle(theme.textSecondary)
                 .accessibilityHidden(true)
         }
     }

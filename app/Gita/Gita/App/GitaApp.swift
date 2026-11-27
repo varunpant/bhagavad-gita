@@ -45,7 +45,6 @@ struct GitaApp: App {
                 .environment(progress)
                 .environment(dwell)
                 .environment(\.theme, settings.theme.resolve(for: colorScheme))
-                .dynamicTypeSize(settings.textSize.dynamicTypeSize)
                 // Without this the app's own colours follow the chosen theme but
                 // every system control — Form rows, pickers, toggles, the sheet
                 // background — stays on the device appearance, so picking Dark
@@ -53,6 +52,22 @@ struct GitaApp: App {
                 .preferredColorScheme(settings.theme.resolve(for: colorScheme).colorScheme)
         }
         #if os(macOS)
+        // ⌘+ and ⌘− step the reading size, as in every reader on the Mac —
+        // the trackpad pinch does the same on the page.
+        .commands {
+            CommandGroup(after: .toolbar) {
+                Button("Larger Text") {
+                    if let larger = settings.textSize.stepped(by: 1) { settings.textSize = larger }
+                }
+                .keyboardShortcut("+", modifiers: .command)
+                .disabled(settings.textSize.stepped(by: 1) == nil)
+                Button("Smaller Text") {
+                    if let smaller = settings.textSize.stepped(by: -1) { settings.textSize = smaller }
+                }
+                .keyboardShortcut("-", modifiers: .command)
+                .disabled(settings.textSize.stepped(by: -1) == nil)
+            }
+        }
         // Wide enough that the rail sits at the left edge with the page beside
         // it rather than under it, and the reader's measure is centred in real
         // margins rather than filling a narrow window edge to edge. 720 was a
