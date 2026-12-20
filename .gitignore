@@ -17,8 +17,6 @@ Icon?
 # =====================================================
 # Hugo (site — docs/ is the published build artifact and IS committed)
 # =====================================================
-.hugo_build.lock
-/resources/
 
 # =====================================================
 # Binaries / Go leftovers
