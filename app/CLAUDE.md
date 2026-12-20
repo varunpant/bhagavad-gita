@@ -1,8 +1,9 @@
 # CLAUDE.md — Gita app
 
-Native SwiftUI reading app for all 700 verses of the Bhagavad Gita. Companion to
-the Hugo site in the repository root (`bhagwadgita.info`), sharing one source of
-truth: `../srimad.csv` + `../data/chapters.toml`.
+Native SwiftUI reading app for all 700 verses of the Bhagavad Gita. Its source of
+truth is `../srimad.csv` + `../data/chapters.toml` (plus `../enriched.sqlite`).
+The website that shared them now lives in the separate `vedapuran.com` repo
+(served at vedapuran.com/bhagwadgita/). The app does not link to it.
 
 **Read `specs.md` (this directory) before making product decisions.** It is the
 authority on scope, screens, design tokens, and the phased roadmap. This file is

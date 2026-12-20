@@ -54,7 +54,7 @@ struct DeepLinkTests {
 
     /// Another app's URL, or a web link. Silence, not a crash and not a guess.
     @Test("A URL from anywhere else is ignored", arguments: [
-        "https://bhagwadgita.info/chapter-2/sutra-47/",
+        "https://example.com/chapter-2/sutra-47/",
         "http://verse/2/47",
         "geeta://verse/2/47",
         "gitaa://verse/2/47",

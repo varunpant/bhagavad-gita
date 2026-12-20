@@ -1,6 +1,6 @@
 # Bhagavad Gita — App Specification
 
-**Working title:** Gita (bhagwadgita.info)
+**Working title:** Gita
 **Document status:** v1 draft — for build planning
 **Last updated:** 2026-08-08
 **Owner:** Varun
@@ -11,8 +11,8 @@
 
 A native, offline-first reading app that lets anyone move calmly through all 700
 verses of the Bhagavad Gita — the original Sanskrit śloka alongside Hindi and
-English translation and commentary. It is a companion to the existing website
-(`bhagwadgita.info`) and draws on the **same content source** (`srimad.csv`),
+English translation and commentary. It draws on the same **content source** as the website that
+preceded it (`srimad.csv`),
 compiled into a bundled read-only **SQLite** database that ships inside the app.
 
 The product is one **SwiftUI universal app** that runs on iPhone, iPad, and Mac,
@@ -279,7 +279,7 @@ with live preview; Devanagari font choice; line spacing), **Languages** (toggle
 each of Sanskrit, transliteration, Hindi translation, Hindi commentary, English —
 this drives what the reader renders), **Audio** (autoplay, continuous play,
 download recitation), **Daily verse** (notification on/off and time), **About**
-(content sources and attributions, link to `bhagwadgita.info`, content version,
+(content sources and attributions, content version,
 credits to the translators, licensing/acknowledgements).
 
 ---
@@ -297,8 +297,9 @@ credits to the translators, licensing/acknowledgements).
   keeps them; the reader must not reflow them into a paragraph).
 - **Typography scale** respects Dynamic Type; the in-app font slider layers on top
   for finer control while reading.
-- **Copy / share** emits nicely formatted text (reference + śloka + translation +
-  `bhagwadgita.info` link) and an image share card.
+- **Copy / share** emits nicely formatted text (reference + śloka + translation)
+  and an image share card. No web link: a shared verse opens in the app
+  through `gita://`, and the app does not send people to a website.
 
 ---
 
