@@ -32,10 +32,9 @@ final class Drawer {
         var noun: String { rawValue.capitalized }
     }
 
-    /// Debug builds can launch with the rail already open, for screenshots and
-    /// tests, the same way the sheets can.
     /// Search covers everything, rail included, so it lives here rather than
-    /// inside the reader.
+    /// inside the reader. Debug builds can launch with it open, for screenshots
+    /// and tests, as they can with the rail and each panel.
     var isSearching: Bool = {
         #if DEBUG
         ProcessInfo.processInfo.arguments.contains("-openSearch")
@@ -96,8 +95,16 @@ final class Drawer {
     }()
     #endif
 
+    /// On the iPhone Duo's front screen there is no rail: its buttons are in
+    /// the system's column of controls, and a panel opens across the page.
+    /// See `onSystemControlsChange`. Folding the phone with the rail open puts
+    /// the rail away; a panel that was open stays open.
+    var usesSystemControls = false {
+        didSet { if usesSystemControls { isOpen = false } }
+    }
+
     func open() {
-        guard !isOpen else { return }
+        guard !isOpen, !usesSystemControls else { return }
         isOpen = true
         Haptics.panel()
     }

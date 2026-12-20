@@ -17,11 +17,13 @@ import SwiftUI
 struct DrawerContainer<Content: View>: View {
     @Environment(Drawer.self) private var drawer
     @Environment(Settings.self) private var settings
-    @Environment(Bookmarks.self) private var bookmarks
     @Environment(Library.self) private var library
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// No rail on the iPhone Duo's front screen — its buttons are in the
+    /// system's column there — so nothing is inset for one.
+    private var railInset: CGFloat { drawer.usesSystemControls ? 0 : railWidth }
     private let railWidth: CGFloat = 72
 
     /// A rail row where the full column fits.
@@ -61,7 +63,7 @@ struct DrawerContainer<Content: View>: View {
 
             // Under the page, which slides aside to reveal it — except on an
             // open Duo, where the page stays put and the rail is laid over it.
-            if leftPageWidth == nil {
+            if leftPageWidth == nil, !drawer.usesSystemControls {
                 rail
             }
 
@@ -84,7 +86,11 @@ struct DrawerContainer<Content: View>: View {
                         // Closing is the panel's own ✕ or its rail button.
                         // Where the panel covers the page this is unseen; beside
                         // two pages it is what says the page is behind.
+                        // Not on the Duo's front screen, where the panel
+                        // covers the whole page and the scrim would only
+                        // show as a grey band behind the system's controls.
                         theme.scrim
+                            .opacity(drawer.usesSystemControls ? 0 : 1)
                             .ignoresSafeArea()
                             .contentShape(.rect)
                             .onTapGesture {}
@@ -98,7 +104,7 @@ struct DrawerContainer<Content: View>: View {
                             .accessibilityAddTraits(.isButton)
                     }
                 }
-                .offset(x: drawer.isOpen && leftPageWidth == nil ? railWidth : 0)
+                .offset(x: drawer.isOpen && leftPageWidth == nil ? railInset : 0)
                 // No drop shadow: cast around the whole page it smudged grey
                 // onto the background above and below the rounded corners. The
                 // separation the rail needs is only along the page's left edge,
@@ -154,8 +160,8 @@ struct DrawerContainer<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
             // On an open Duo the panel ends at the crease.
-            .frame(maxWidth: leftPageWidth.map { max($0 - railWidth, 0) } ?? .infinity)
-            .padding(.leading, railWidth)
+            .frame(maxWidth: leftPageWidth.map { max($0 - railInset, 0) } ?? .infinity)
+            .padding(.leading, railInset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .ignoresSafeArea(edges: .bottom)
             .allowsHitTesting(drawer.panel != nil)
@@ -171,7 +177,7 @@ struct DrawerContainer<Content: View>: View {
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { originX = $0 }
         .animation(reduceMotion ? nil : .snappy(duration: 0.32), value: drawer.isOpen)
         .animation(reduceMotion ? nil : .snappy(duration: 0.30), value: drawer.panel)
-        .gesture(edgeDrag)
+        .gesture(edgeDrag, isEnabled: !drawer.usesSystemControls)
     }
 
     /// Drag in from the left edge to open, and back to close — the gesture

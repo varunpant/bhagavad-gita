@@ -14,11 +14,6 @@ import SwiftUI
 /// Size class rather than a measured width: the panels sit in a fixed-width
 /// column beside the rail, so their width is a property of the device, and a
 /// `GeometryReader` here would defeat the laziness of the list inside it.
-///
-/// Why not `GridItem(.adaptive(minimum:))`, which needs no count at all: the
-/// contents expand a chapter in place, and inserting the verses *after the row
-/// that holds the tapped card* means knowing which cards share a row. Adaptive
-/// grids do not say.
 nonisolated enum PanelColumns {
     /// Chapters and goals: wide cards, because an English chapter name is a
     /// phrase where its Devanagari form is one compound. Three narrow columns
@@ -44,18 +39,6 @@ nonisolated enum PanelColumns {
         /// A Mac window is never compact.
         var count: Int { regular }
         #endif
-    }
-}
-
-/// Splits a list into rows of `size`, keeping order. The last row is short
-/// rather than padded — the views decide what to do with the gap, and a padded
-/// model would put empty chapters in the data.
-extension Array {
-    func inRows(of size: Int) -> [[Element]] {
-        guard size > 0 else { return [self] }
-        return stride(from: 0, to: count, by: size).map {
-            Array(self[$0 ..< Swift.min($0 + size, count)])
-        }
     }
 }
 

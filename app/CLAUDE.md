@@ -192,6 +192,16 @@ and its explanation beside it. Each page scrolls on its own.
   `DrawerContainer` ends the panel there. Half open (book
   posture, `onBookPostureChange`) the header and footer fade to 25% — hinge
   data drives chrome, never layout.
+- **The Duo's front screen has no rail.** iOS stacks bars down the trailing
+  edge there, so the rail's six buttons are a real `.toolbar`
+  (`SystemControlsToolbar`) and the system draws them in its own column;
+  panels open across the whole page, with no scrim, and the header's ☰ is
+  gone. "Front screen" is `toolbarVerticalEdge != nil` with no `.division`
+  region under the window (`onSystemControlsChange`, rule tested in
+  `SystemControlsTests`). Never the hinge, and never `UIScreen`. The open Duo on
+  its side also has a vertical bar but keeps the rail over its left page. The
+  reader is inside a `NavigationStack` on iOS only to host that toolbar; its
+  navigation bar is hidden everywhere else.
 - **The pager snaps with `.viewAligned`, not `.paging`.** `.paging` steps by the
   scroll view's full width, which in landscape includes the Dynamic Island's
   inset while each page is only the safe-area width; the error grew page by

@@ -14,9 +14,7 @@ struct RootView: View {
     @Environment(Drawer.self) private var drawer
     @Environment(Settings.self) private var settings
     @Environment(ReadingProgress.self) private var progress
-    @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
 
     /// The splash is skipped only by a debug launch argument, and only in a
     /// debug build.
@@ -108,6 +106,7 @@ struct RootView: View {
         #if os(iOS)
         .statusBarHidden(true)
         #endif
+        .systemControlsToolbar(isEnabled: !showingSplash && !showsWelcome)
         .task { showsWelcome = !settings.hasSeenWelcome }
         .publishesProgressToWidgets()
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: drawer.isSearching)

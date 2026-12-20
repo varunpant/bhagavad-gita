@@ -281,18 +281,21 @@ struct ReaderView: View {
             // was left showing the end of one verse and the start of the next.
             // An explicit scroll does move it, and it has to wait a turn for
             // the pages to take their new width first.
-            .onChange(of: pageGeometry.size.width) {
+            //
+            // Keyed on the width, so a newer width cancels the wait for an
+            // older one: dragging a Mac window's edge changes it every frame,
+            // and a `Task` per change queued a scroll per frame.
+            .task(id: pageGeometry.size.width) {
                 guard let verse = currentVerseID else { return }
-                Task {
-                    // After the rotation's own animation, which resizes the
-                    // pages over a third of a second and leaves the offset
-                    // wherever it was in the middle of that.
-                    try? await Task.sleep(for: .milliseconds(350))
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) {
-                        pager.scrollTo(verse, anchor: .leading)
-                    }
+                // After the rotation's own animation, which resizes the pages
+                // over a third of a second and leaves the offset wherever it
+                // was in the middle of that.
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    pager.scrollTo(verse, anchor: .leading)
                 }
             }
             }
@@ -403,7 +406,7 @@ struct ReaderView: View {
                 .accessibilityHidden(true)
 
             HStack(spacing: 6) {
-                settingsButton
+                menuButton
                 Spacer()
                 // Left of the bookmark, and nothing when there is nothing to
                 // say: the meter is only on screen while a verse is being
@@ -423,7 +426,10 @@ struct ReaderView: View {
         }
     }
 
-    private var settingsButton: some View {
+    /// Opens the rail — and is not drawn where there is none: on the iPhone
+    /// Duo's front screen the rail's buttons are the system's toolbar. Kept as
+    /// a 44pt gap there, so the reference above it stays centred.
+    private var menuButton: some View {
         Button {
             drawer.open()
         } label: {
@@ -439,8 +445,10 @@ struct ReaderView: View {
         // Gone the instant the rail opens, with no animation of its own: the
         // rail's gear takes over on the same line, and watching this glyph slide
         // away underneath it was the distracting part.
-        .opacity(drawer.isOpen ? 0 : 1)
+        .opacity(drawer.isOpen || drawer.usesSystemControls ? 0 : 1)
         .animation(nil, value: drawer.isOpen)
+        .disabled(drawer.usesSystemControls)
+        .accessibilityHidden(drawer.usesSystemControls)
         .accessibilityIdentifier("menuButton")
         .accessibilityLabel("Menu")
     }
@@ -468,7 +476,7 @@ struct ReaderView: View {
                 HStack(spacing: 0) {
                     // The header's two controls, at the two ends of the row,
                     // when the header itself has gone.
-                    if compactChrome { settingsButton.padding(.trailing, 8) }
+                    if compactChrome, !drawer.usesSystemControls { menuButton.padding(.trailing, 8) }
                     stepButton(direction: -1, symbol: "chevron.left", label: "Previous verse")
                     sizeIndicator
                     Spacer()
