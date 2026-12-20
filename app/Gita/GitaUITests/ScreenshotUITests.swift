@@ -9,6 +9,16 @@ import XCTest
 import UIKit
 #endif
 
+/// The captures below write straight into the repository through `#filePath`,
+/// which a simulator can reach and a real device cannot: there every one would
+/// fail on "Operation not permitted". Skipped instead, so a device run reports
+/// only what it can test.
+func requireSimulator() throws {
+    #if os(iOS) && !targetEnvironment(simulator)
+    throw XCTSkip("writes its capture into the repository, which only a simulator can reach")
+    #endif
+}
+
 /// App Store capture. Not a test of anything — it drives the app to five screens
 /// and writes what it sees to disk, and it drives a slower scripted tour that the
 /// host records as the preview video.
@@ -34,6 +44,7 @@ final class ScreenshotUITests: XCTestCase {
         .appendingPathComponent("design/appstore/raw", isDirectory: true)
 
     override func setUp() async throws {
+        try requireSimulator()
         continueAfterFailure = false
         #if os(iOS)
         // Upright unless the media script asks for landscape — which it does
@@ -397,6 +408,64 @@ final class ScreenshotUITests: XCTestCase {
         return nil
     }
 
+    // MARK: - Header and search art (creative-plan.md, v2)
+
+    private static let creative = output.appendingPathComponent("creative", isDirectory: true)
+
+    private func captureCreative(_ name: String) throws {
+        try FileManager.default.createDirectory(at: Self.creative, withIntermediateDirectories: true)
+        Thread.sleep(forTimeInterval: 1.2)
+        try XCUIScreen.showing().screenshot().pngRepresentation
+            .write(to: Self.creative.appendingPathComponent("\(name).png"))
+    }
+
+    private func setSwitch(_ identifier: String, in app: XCUIApplication) {
+        let toggle = app.switches[identifier]
+        for _ in 0 ..< 6 where !toggle.exists { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "\(identifier) not found")
+        // The row is wide; the switch itself is at its trailing edge.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    }
+
+    /// Every shot has the rail open, in the colour the art's ground is taken
+    /// from. On a phone, two shots: 2.47 with the words explained right under
+    /// the shloka (translation and meaning turned off, which is a real reader
+    /// setting), and Contents open beside the rail. On the open iPhone Duo, the spread:
+    /// the verse on the left page, its words on the right.
+    func testCreativeCaptures() throws {
+        #if os(iOS)
+        if let hinge = XCUIDevice.shared.hinge {
+            hinge.angle = .pi
+            XCUIDevice.shared.orientation = .landscapeLeft
+            Thread.sleep(forTimeInterval: 1.5)
+            let app = launch(["-showWordByWord", "-forceTextSize", "extraLarge"])
+            XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
+            openVerse(2, 47, in: app)
+            app.buttons["menuButton"].tap()
+            try captureCreative("duo-words-sa")
+            return
+        }
+        #endif
+
+        let app = launch(["-showWordByWord"])
+        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
+        openVerse(2, 47, in: app)
+        app.buttons["menuButton"].tap()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+        app.buttons["Settings"].tap()
+        setSwitch("toggleTranslation", in: app)
+        setSwitch("toggleMeaning", in: app)
+        // Closing the panel leaves the rail open, which is the shot.
+        app.buttons["Close settings"].tap()
+        try captureCreative("iphone-words-sa")
+        app.terminate()
+
+        // Contents beside the rail, with read verses marked: the side menu and
+        // what it opens. Search would cover the rail entirely.
+        let contents = launch(["-seedProgress", "-openContentsPanel"])
+        XCTAssertTrue(contents.buttons["chapter-1"].waitForExistence(timeout: 15))
+        try captureCreative("iphone-contents-sa")
+    }
 }
 
 /// When each beat of the tour began, in seconds from the app taking the screen.
@@ -458,6 +527,7 @@ final class LanguageCheckUITests: XCTestCase {
         .appendingPathComponent("design/appstore/raw", isDirectory: true)
 
     override func setUp() async throws {
+        try requireSimulator()
         continueAfterFailure = false
         #if os(iOS)
         XCUIDevice.shared.orientation = .portrait
@@ -755,6 +825,10 @@ final class ReadingMarksUITests: XCTestCase {
 /// ordinary reading in the band between the header and the footer.
 @MainActor
 final class ImmersiveLayoutCheckUITests: XCTestCase {
+
+    override func setUp() async throws {
+        try requireSimulator()
+    }
 
     private static let output: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

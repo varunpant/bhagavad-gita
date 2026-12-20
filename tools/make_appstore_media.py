@@ -850,51 +850,46 @@ def compose() -> None:
 
 # -------------------------------------------------------------------- creative
 #
-# iOS 27's Header and Search Results art (plan: app/design/appstore/creative-plan.md).
-# The RigVeda store look in Gita's values: an ink ground with a glow from the
-# top, the mark beside spaced caps, a short saffron rule, a two-line serif
-# headline whose second line is saffron, and real captures at the edges.
+# iOS 27's Header and Search Results art (plan: app/design/appstore/creative-plan.md,
+# v2). The ground is the rail's own ramp, laid radially: yellow in the middle
+# behind the words, vermillion at the edges behind the devices. Every screen
+# shows the rail open, and the reader screens show the words explained.
 
 CREATIVE = OUT / "creative"
+CREATIVE_RAW = RAW / "creative"
 HEADER = (3840, 1646)
 HEADER_SAFE = (1097, 493, 1097 + 1646, 493 + 661)
 SEARCH = (3840, 2560)
 SEARCH_SAFE = (836, 765, 836 + 2168, 765 + 1030)
-HEADLINE = ("All 700 verses,", "in the original Sanskrit.")
-SUBLINE = "Translation, meaning, every word."
-SAFFRON = ((0xFF, 0xA2, 0x1C), (0xE8, 0x45, 0x1E))
-INK_GROUND = PANEL_GROUNDS["2-english"][:2]
+HEADLINE = ("Every word of the Gita,", "explained.")
+SUBLINE = "Sanskrit, translation, and the meaning of every word."
+INK = (0x3D, 0x1C, 0x04)            # the saffron panel's own ink
+ACCENT = (0xB8, 0x45, 0x1E)         # the ramp's dark end, readable on yellow
+SHADOW = (0x7E, 0x24, 0x12)         # under the devices, so a saffron rail separates
 
 
-def ink_ground(size: tuple[int, int]) -> Image.Image:
-    """The dark panel's ground, with RigVeda's warm glow from the top centre."""
-    canvas = textured(size, *INK_GROUND)
+def ramp_ground(size: tuple[int, int], centre: tuple[float, float] = (0.5, 0.5),
+                reach: tuple[float, float] = (0.62, 0.95)) -> Image.Image:
+    """`GROUND_LIGHT`, the rail's ramp, from yellow at `centre` out to
+    vermillion, as an ellipse `reach` of the canvas across. Grain on top, so
+    a large smooth ramp does not band on a phone's screen."""
+    import numpy as np
     width, height = size
-    glow = Image.new("L", size, 0)
-    ImageDraw.Draw(glow).ellipse([width * 0.22, -height * 0.55, width * 0.78, height * 0.55], fill=70)
-    glow = glow.filter(ImageFilter.GaussianBlur(height * 0.18))
-    canvas.paste(Image.new("RGB", size, (0x8A, 0x4A, 0x14)), (0, 0), glow)
-    return canvas
-
-
-def saffron_text(canvas: Image.Image, xy: tuple[int, int], text: str,
-                 face: ImageFont.FreeTypeFont, anchor: str = "ma") -> tuple:
-    """Text filled with the brand's saffron-to-vermillion ramp, left to right."""
-    mask = Image.new("L", canvas.size, 0)
-    ImageDraw.Draw(mask).text(xy, text, font=face, fill=255, anchor=anchor)
-    box = mask.getbbox()
-    ramp = Image.new("RGB", (2, 1))
-    ramp.putpixel((0, 0), SAFFRON[0])
-    ramp.putpixel((1, 0), SAFFRON[1])
-    fill = Image.new("RGB", canvas.size, SAFFRON[0])
-    fill.paste(ramp.resize((box[2] - box[0], box[3] - box[1]), Image.BILINEAR), box[:2])
-    canvas.paste(fill, (0, 0), mask)
-    return box
+    xs = (np.arange(width) / width - centre[0]) / reach[0]
+    ys = (np.arange(height) / height - centre[1]) / reach[1]
+    distance = np.clip(np.sqrt(xs[None, :] ** 2 + ys[:, None] ** 2), 0, 1)
+    stops = np.array(GROUND_LIGHT, dtype=float)
+    position = distance * (len(stops) - 1)
+    low = np.floor(position).astype(int).clip(0, len(stops) - 2)
+    t = (position - low)[..., None]
+    rgb = stops[low] * (1 - t) + stops[low + 1] * t
+    grain = np.random.default_rng(7).normal(0, 2.2, (height, width, 1))
+    return Image.fromarray((rgb + grain).clip(0, 255).astype("uint8"), "RGB")
 
 
 def tracked(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str,
             face: ImageFont.FreeTypeFont, fill: tuple, tracking: float) -> int:
-    """Spaced caps, left-anchored at the baseline-middle; returns the width."""
+    """Spaced caps, left-anchored at the vertical middle; returns the width."""
     x, y = xy
     gap = face.size * tracking
     for letter in text:
@@ -904,15 +899,25 @@ def tracked(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str,
 
 
 def mark_row(canvas: Image.Image, centre_x: int, top: int, tile: int) -> int:
-    """The ग tile beside "BHAGAVAD GITA", centred; returns the row's bottom."""
+    """The ग tile, rimmed in cream so it holds on a saffron ground, beside
+    "BHAGAVAD GITA"; centred, returns the row's bottom."""
     draw = ImageDraw.Draw(canvas)
     face = ImageFont.truetype(SERIF_BOLD, int(tile * 0.36))
     name, tracking, gap = "BHAGAVAD GITA", 0.2, int(tile * 0.32)
     name_width = sum(face.getlength(c) for c in name) + face.size * tracking * (len(name) - 1)
     left = int(centre_x - (tile + gap + name_width) / 2)
-    icon = brand_mark(tile, GROUND_LIGHT).convert("RGB")
-    canvas.paste(icon, (left, top), rounded((tile, tile), int(tile * 0.225)))
-    tracked(draw, (left + tile + gap, top + tile // 2), name, face, CREAM, tracking)
+    rim, radius = max(4, tile // 18), int(tile * 0.225)
+    shadow = Image.new("L", canvas.size, 0)
+    ImageDraw.Draw(shadow).rounded_rectangle(
+        [left - rim, top - rim + tile // 14, left + tile + rim, top + tile + rim + tile // 14],
+        radius=radius + rim, fill=120)
+    canvas.paste(Image.new("RGB", canvas.size, SHADOW), (0, 0),
+                 shadow.filter(ImageFilter.GaussianBlur(tile // 8)))
+    draw.rounded_rectangle([left - rim, top - rim, left + tile + rim, top + tile + rim],
+                           radius=radius + rim, fill=CREAM)
+    canvas.paste(brand_mark(tile, GROUND_LIGHT).convert("RGB"), (left, top),
+                 rounded((tile, tile), radius))
+    tracked(draw, (left + tile + gap, top + tile // 2), name, face, INK, tracking)
     return top + tile
 
 
@@ -928,15 +933,15 @@ def fit(lines: tuple[str, ...], width: int, start: int) -> ImageFont.FreeTypeFon
 
 def message(canvas: Image.Image, safe: tuple, lines: tuple[str, ...], tile: int,
             start: int, subline: bool = True) -> tuple:
-    """Mark, rule, headline (last line saffron) and subline, centred in `safe`.
-
-    Returns the bounding box of everything drawn, for the safe-area check."""
+    """Mark, rule, headline and subline, centred in `safe`. The headline's
+    last line, or on one line the part after the comma, is in the accent.
+    Returns the bounding box of what was drawn, for the safe-area check."""
     draw = ImageDraw.Draw(canvas)
     centre = (safe[0] + safe[2]) // 2
     face = fit(lines, safe[2] - safe[0] - 60, start)
-    sub_face = ImageFont.truetype(SERIF, int(face.size * 0.36))
+    sub_face = ImageFont.truetype(SERIF, int(face.size * 0.34))
     line_h = int(face.size * 1.14)
-    rule_gap, sub_gap = int(face.size * 0.42), int(face.size * 0.38)
+    rule_gap, sub_gap = int(face.size * 0.42), int(face.size * 0.36)
     block = (tile + rule_gap * 2 + 4 + line_h * len(lines)
              + (sub_gap + sub_face.size if subline else 0))
     top = safe[1] + (safe[3] - safe[1] - block) // 2
@@ -944,25 +949,24 @@ def message(canvas: Image.Image, safe: tuple, lines: tuple[str, ...], tile: int,
     y = mark_row(canvas, centre, top, tile) + rule_gap
     rule_w = int(face.size * 0.6)
     draw.rectangle([centre - rule_w // 2, y, centre + rule_w // 2, y + max(4, face.size // 40)],
-                   fill=SAFFRON[0])
+                   fill=ACCENT)
     y += rule_gap
     if len(lines) == 1:
-        # One line: RigVeda's two-tone kept by colouring after the comma.
         plain, accent = lines[0].split(", ", 1)
         plain += ", "
         left = centre - int(face.getlength(plain + accent)) // 2
-        draw.text((left, y), plain, font=face, fill=CREAM, anchor="la")
-        saffron_text(canvas, (left + int(face.getlength(plain)), y), accent, face, anchor="la")
+        draw.text((left, y), plain, font=face, fill=INK, anchor="la")
+        draw.text((left + int(face.getlength(plain)), y), accent, font=face, fill=ACCENT, anchor="la")
         y += line_h
-    for index, line in enumerate(lines if len(lines) > 1 else ()):
-        if index == len(lines) - 1:
-            saffron_text(canvas, (centre, y), line, face)
-        else:
-            draw.text((centre, y), line, font=face, fill=CREAM, anchor="ma")
-        y += line_h
+    else:
+        for index, line in enumerate(lines):
+            draw.text((centre, y), line, font=face,
+                      fill=ACCENT if index == len(lines) - 1 else INK, anchor="ma")
+            y += line_h
     if subline:
+        soft = tuple(int(c * 0.7 + w * 0.3) for c, w in zip(INK, GROUND_LIGHT[0]))
         draw.text((centre, y + sub_gap - int(face.size * 0.1)), SUBLINE, font=sub_face,
-                  fill=(0xC9, 0xB8, 0x9C), anchor="ma")
+                  fill=soft, anchor="ma")
         y += sub_gap + sub_face.size
     return (safe[0], top, safe[2], y)
 
@@ -974,22 +978,19 @@ def framed(shot: Image.Image, width: int, corner: float) -> Image.Image:
     body = Image.new("RGBA", (width, height), (0x1A, 0x14, 0x12, 255))
     inner = shot.resize((width - bezel * 2, height - bezel * 2), Image.LANCZOS)
     body.paste(inner, (bezel, bezel), rounded(inner.size, max(1, radius - bezel)))
-    # A hairline rim so the bezel separates from the ink ground.
-    ImageDraw.Draw(body).rounded_rectangle([0, 0, width - 1, height - 1], radius=radius,
-                                           outline=(0x5A, 0x4C, 0x40, 255), width=max(3, width // 300))
     body.putalpha(rounded(body.size, radius))
     return body
 
 
 def place(canvas: Image.Image, device: Image.Image, centre: tuple[int, int], angle: float) -> None:
-    """Rotate, cast a soft shadow, and paste a device by its centre."""
+    """Rotate, cast a soft deep-vermillion shadow, and paste by the centre."""
     turned = device.rotate(angle, resample=Image.BICUBIC, expand=True)
     x, y = centre[0] - turned.width // 2, centre[1] - turned.height // 2
     shadow = Image.new("L", canvas.size, 0)
-    alpha = turned.getchannel("A").point(lambda v: v * 0.75)
+    alpha = turned.getchannel("A").point(lambda v: v * 0.8)
     shadow.paste(alpha, (x, y + int(turned.height * 0.03)), alpha)
     shadow = shadow.filter(ImageFilter.GaussianBlur(min(canvas.size) * 0.03))
-    canvas.paste(Image.new("RGB", canvas.size, (0, 0, 0)), (0, 0), shadow)
+    canvas.paste(Image.new("RGB", canvas.size, SHADOW), (0, 0), shadow)
     canvas.paste(turned, (x, y), turned)
 
 
@@ -1000,41 +1001,56 @@ def check_safe(name: str, drawn: tuple, safe: tuple, size: tuple[int, int]) -> N
 
 
 def compose_creative() -> None:
-    phone_reader = Image.open(RAW / "1-sanskrit.png").convert("RGB")
-    phone_search = Image.open(RAW / "3-search.png").convert("RGB")
-    duo_source = RAW / "duo-inner" / "1-sanskrit.png"
-    if not duo_source.exists():
-        raise SystemExit("error: raw/duo-inner/1-sanskrit.png is missing — run --duo-inner first")
-    duo = upright(Image.open(duo_source).convert("RGB"), True, turn=-90)
+    """From `raw/creative/`, which `ScreenshotUITests.testCreativeCaptures` writes.
+
+    The iPhone reader always sits on the right and runs off the canvas's right
+    edge: with the rail open the page slides 72pt aside rather than narrowing,
+    so its right edge is cut off on screen, and this keeps that edge out of the
+    picture."""
+    def shot(name: str) -> Image.Image:
+        path = CREATIVE_RAW / f"{name}.png"
+        if not path.exists():
+            raise SystemExit(f"error: {path.relative_to(ROOT)} is missing — run testCreativeCaptures")
+        return Image.open(path).convert("RGB")
+
+    words, contents = shot("iphone-words-sa"), shot("iphone-contents-sa")
+    duo = shot("duo-words-sa")
+    duo = upright(duo, duo.height > duo.width and DUO_SPREAD, turn=-90)
+    duo_corner = 0.05 if duo.width > duo.height else 0.07
     CREATIVE.mkdir(parents=True, exist_ok=True)
     print(f"  {CREATIVE.name}")
 
-    # Header, 21:9: the phone leans in from the left, the open Duo from the
-    # right; both run off their edges so a crop trims bezel, not text.
-    canvas = ink_ground(HEADER)
-    place(canvas, framed(phone_reader, 900, 0.13), (560, 1000), -8)
-    place(canvas, framed(duo, 1600, 0.05), (3560, 880), 6)
+    # Header, 21:9: the open Duo leans in from the left, the iPhone from the
+    # right, both bled off their edges so a crop trims bezel, not text.
+    canvas = ramp_ground(HEADER)
+    duo_width = 1500 if duo.width > duo.height else 1050
+    place(canvas, framed(duo, duo_width, duo_corner), (380 if duo.width > duo.height else 520, 900), -6)
+    place(canvas, framed(words, 880, 0.13), (3640, 1000), 8)
     drawn = message(canvas, HEADER_SAFE, HEADLINE, tile=118, start=170)
     check_safe("header", drawn, HEADER_SAFE, HEADER)
     canvas.save(CREATIVE / "Gita_header_3840x1646.png")
 
-    # Search results, 3:2: the message on one line at the top of the safe
-    # area, three devices across it, the open Duo largest in the middle.
-    canvas = ink_ground(SEARCH)
+    # Search results, 3:2: the message high, where the ramp is yellow, and
+    # three devices across: Contents, the Duo largest in the middle, the reader
+    # off the right edge.
+    canvas = ramp_ground(SEARCH, centre=(0.5, 0.36), reach=(0.6, 0.85))
     safe = SEARCH_SAFE
-    message_box = (safe[0], safe[1], safe[2], safe[1] + 330)
-    drawn = message(canvas, message_box, (" ".join(HEADLINE).rstrip("."),), tile=104,
-                    start=130, subline=False)
-    devices_top = drawn[3] + 90
-    duo_frame = framed(duo, 1180, 0.05)
-    phone_w = 500
-    left_phone, right_phone = framed(phone_reader, phone_w, 0.13), framed(phone_search, phone_w, 0.13)
+    drawn = message(canvas, (safe[0], safe[1], safe[2], safe[1] + 380),
+                    (" ".join(HEADLINE).rstrip("."),), tile=104, start=130, subline=False)
+    top = drawn[3] + 80
     centre_x = (safe[0] + safe[2]) // 2
-    place(canvas, left_phone, (safe[0] + phone_w // 2 - 150, devices_top + left_phone.height // 2 + 40), -4)
-    place(canvas, right_phone, (safe[2] - phone_w // 2 + 150, devices_top + right_phone.height // 2 + 40), 4)
-    place(canvas, duo_frame, (centre_x, devices_top + duo_frame.height // 2), 0)
+    left_phone, right_phone = framed(contents, 640, 0.13), framed(words, 640, 0.13)
+    middle = framed(duo, 1600 if duo.width > duo.height else 1120, duo_corner)
+    place(canvas, left_phone, (700, top + left_phone.height // 2 + 30), -5)
+    place(canvas, right_phone, (3580, top + right_phone.height // 2 + 30), 5)
+    place(canvas, middle, (centre_x, top + middle.height // 2), 0)
     check_safe("search", drawn, SEARCH_SAFE, SEARCH)
     canvas.save(CREATIVE / "Gita_search_3840x2560.png")
+
+
+# The open Duo's capture is a spread only when the simulator was turned on its
+# side in Device Hub first; held upright it is one page, shown upright.
+DUO_SPREAD = False
 
 
 # ------------------------------------------------------------------------ main

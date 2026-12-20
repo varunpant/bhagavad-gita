@@ -21,6 +21,7 @@ final class LayoutCheckUITests: XCTestCase {
         .appendingPathComponent("design/appstore/raw", isDirectory: true)
 
     override func setUp() async throws {
+        try requireSimulator()
         continueAfterFailure = false
     }
 

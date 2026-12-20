@@ -29,6 +29,7 @@ final class WelcomeArtUITests: XCTestCase {
     private var script = "en"
 
     override func setUp() async throws {
+        try requireSimulator()
         continueAfterFailure = false
         #if os(iOS)
         XCUIDevice.shared.orientation = .portrait
