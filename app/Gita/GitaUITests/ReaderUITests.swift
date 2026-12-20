@@ -133,7 +133,11 @@ final class LanguageToggleUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["अनुवाद"].exists, "Hindi headings still showing")
         // The drawer is the other way in, and it must not have been opened on
         // the way — this control is the whole point of not needing it.
-        XCTAssertFalse(app.buttons["Close menu"].exists, "the drawer opened")
+        // Asked of the page, which slides 72pt aside when the drawer opens: the
+        // rail is built beneath it even while closed, and from iOS 27.3 XCUITest
+        // lists its buttons despite `accessibilityHidden`, so "Close menu"
+        // existing no longer means the drawer is open.
+        XCTAssertLessThan(app.buttons["menuButton"].frame.minX, 40, "the drawer opened")
 
         footerToggle.tap()
         XCTAssertTrue(app.staticTexts["अनुवाद"].waitForExistence(timeout: 5),

@@ -39,8 +39,12 @@ final class ProgressUITests: XCTestCase {
 
     func testEveryChapterIsListed() {
         openProgress()
-        XCTAssertTrue(app.buttons["progress-chapter-1"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["progress-chapter-18"].exists)
+        let first = app.buttons["progress-chapter-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        // The cards are a lazy grid: the last is only built once scrolled to.
+        let last = app.buttons["progress-chapter-18"]
+        for _ in 0..<8 where !last.exists { app.swipeUp() }
+        XCTAssertTrue(last.exists, "chapter 18 never appeared")
     }
 
     /// Reset is the promise the confirmation dialog makes: progress goes,
