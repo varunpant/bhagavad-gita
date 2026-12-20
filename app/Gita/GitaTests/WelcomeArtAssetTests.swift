@@ -75,7 +75,12 @@ struct WelcomeArtAssetTests {
     /// Read from the source catalogue rather than the built bundle: this is a
     /// rule about what `make_welcome_art.py` writes, and the failure it guards
     /// against is a future edit to that script.
-    @Test("No welcome imageset pins itself to a scale")
+    ///
+    /// A real device cannot see the Mac's disk, so there it is skipped; the
+    /// simulator and macOS run it.
+    @Test("No welcome imageset pins itself to a scale",
+          .enabled(if: WelcomeArtAssetTests.assetCatalogue != nil,
+                   "the source catalogue is not reachable from a device"))
     func noImagesetDeclaresAScale() throws {
         let catalogue = try #require(Self.assetCatalogue, "Assets.xcassets not found from \(#filePath)")
 
@@ -120,7 +125,7 @@ struct WelcomeArtAssetTests {
     /// `#filePath` is resolved at compile time, so the test knows where its own
     /// source lives even when running from a bundle somewhere else entirely —
     /// the same trick `ScreenshotUITests` uses to write into the repository.
-    private static let assetCatalogue: URL? = {
+    nonisolated private static let assetCatalogue: URL? = {
         let catalogue = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()      // GitaTests
             .deletingLastPathComponent()      // Gita
