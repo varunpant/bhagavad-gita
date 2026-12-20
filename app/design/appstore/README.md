@@ -18,6 +18,8 @@ ground, the caption and the device frame.
 | iPhone Duo, closed | 1398 × 2034 | iPhone Duo simulator, folded | **built** — `duo-outer/` |
 | iPhone Duo, open | 2853 × 2007 landscape | iPhone Duo simulator, open | **built** — `duo-inner/` |
 | Preview video | 886 × 1920, ≤30s | iPhone 16 Pro Max simulator | **built** — `video/preview.mp4` |
+| Header art (iOS 27) | 3840 × 1646, safe 1646 × 661 | composed from `raw/` and `raw/duo-inner/` | **built** — `creative/` (`--creative`, plan in `creative-plan.md`) |
+| Search results art (iOS 27) | 3840 × 2560, safe 2168 × 1030 | same | **built** — `creative/` |
 | Mac | 2880 × 1800 | the Mac app's own window, composed | **not built** |
 
 **Portrait on iPad, not landscape.** The plan was landscape, for the one frame a

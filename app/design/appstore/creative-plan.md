@@ -110,8 +110,10 @@ Headline options, one idea each (pick one):
 - Inputs are the existing `raw/` captures, so nothing needs re-shooting except
   where the Duo's front screen changed (see `duo-outer/`).
 
-## Open decisions
+## Decisions taken
 
-1. Which headline.
-2. Ground: ink (recommended) or parchment.
-3. Header right-hand device: the open Duo (recommended, unique) or the iPad.
+1. Headline 1, "All 700 verses, / in the original Sanskrit."
+2. Ink ground.
+3. The open Duo on the header's right.
+
+Built by `.venv/bin/python tools/make_appstore_media.py --creative`.
