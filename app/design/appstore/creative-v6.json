@@ -2,7 +2,7 @@
   "app": "Gita",
   "app_name": "Bhagavad Gita",
   "subtitle": "Every verse, word by word",
-  "out": "creative/v4",
+  "out": "creative/v6",
   "kinds": [
     "header",
     "search"
@@ -45,7 +45,25 @@
           ],
           "flip": true,
           "align": "centre"
-        }
+        },
+        "header/gallery": [
+          0.29,
+          0.735,
+          0.71,
+          0.99
+        ],
+        "search/split3": [
+          0.02,
+          0.63,
+          0.445,
+          0.975
+        ],
+        "search/lineup": [
+          0.24,
+          0.61,
+          0.535,
+          0.94
+        ]
       },
       "align": "centre",
       "face": "#E39A18",
@@ -73,37 +91,39 @@
       "font": "latin",
       "headline": "One verse\na [day]",
       "shots": {
-        "phone": "raw/creative/phone-progress-en.png",
-        "phone2": "raw/creative/phone-search-en.png",
-        "tablet": "raw/creative/ipad-progress-en.png"
+        "phone": "raw/creative/phone-words-en.png",
+        "phone2": "raw/creative/phone-answer-en.png",
+        "phone3": "raw/creative/phone-rewards-en-clean.png"
       },
       "panels": [],
       "headline_search": "What would\n[Krishna] say?",
       "shots_search": {
-        "phone": "raw/creative/phone-search-en.png",
-        "tablet": "raw/creative/ipad-search-en.png"
+        "phone": "raw/creative/phone-answer-en.png",
+        "phone3": "raw/creative/phone-words-en.png",
+        "phone2": "raw/creative/phone-rewards-en-clean.png"
       }
     },
     "hi": {
       "font": "deva",
       "headline": "रोज़ एक\n[श्लोक]",
       "shots": {
-        "phone": "raw/creative/phone-progress-sa.png",
-        "phone2": "raw/creative/phone-search-sa.png",
-        "tablet": "raw/creative/ipad-progress-sa.png"
+        "phone": "raw/creative/phone-words-sa.png",
+        "phone2": "raw/creative/phone-answer-sa.png",
+        "phone3": "raw/creative/phone-rewards-sa-clean.png"
       },
       "panels": [],
       "headline_search": "कृष्ण क्या\n[कहते] हैं?",
       "shots_search": {
-        "phone": "raw/creative/phone-search-sa.png",
-        "tablet": "raw/creative/ipad-search-sa.png"
+        "phone": "raw/creative/phone-answer-sa.png",
+        "phone3": "raw/creative/phone-words-sa.png",
+        "phone2": "raw/creative/phone-rewards-sa-clean.png"
       }
     }
   },
   "final": {
     "*": {
-      "header": "relief/radial",
-      "search": "split/radial"
+      "header": "gallery/radial",
+      "search": "lineup/radial"
     }
   }
 }

@@ -408,7 +408,7 @@ final class ScreenshotUITests: XCTestCase {
         return nil
     }
 
-    // MARK: - Header and search art (creative-plan.md, v2)
+    // MARK: - Header and search art (the appstore-creative skill, creative-v6.json)
 
     private static let creative = output.appendingPathComponent("creative", isDirectory: true)
 
@@ -427,126 +427,33 @@ final class ScreenshotUITests: XCTestCase {
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
     }
 
-    /// Every shot has the rail open, in the colour the art's ground is taken
-    /// from. On a phone, two shots: 2.47 with the words explained right under
-    /// the shloka (translation and meaning turned off, which is a real reader
-    /// setting), and Contents open beside the rail. On the open iPhone Duo, the spread:
-    /// the verse on the left page, its words on the right.
-    func testCreativeCaptures() throws {
-        #if os(iOS)
-        if let hinge = XCUIDevice.shared.hinge {
-            hinge.angle = .pi
-            XCUIDevice.shared.orientation = .landscapeLeft
-            Thread.sleep(forTimeInterval: 1.5)
-            let app = launch(["-showWordByWord", "-forceTextSize", "extraLarge"])
-            XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
-            openVerse(2, 47, in: app)
-            app.buttons["menuButton"].tap()
-            try captureCreative("duo-words-sa")
-            return
-        }
-        #endif
-
-        let app = launch(["-showWordByWord"])
-        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
-        openVerse(2, 47, in: app)
-        app.buttons["menuButton"].tap()
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
-        app.buttons["Settings"].tap()
-        setSwitch("toggleTranslation", in: app)
-        setSwitch("toggleMeaning", in: app)
-        // Closing the panel leaves the rail open, which is the shot.
-        app.buttons["Close settings"].tap()
-        try captureCreative("iphone-words-sa")
-        app.terminate()
-
-        // Contents beside the rail, with read verses marked: the side menu and
-        // what it opens. Search would cover the rail entirely.
-        let contents = launch(["-seedProgress", "-openContentsPanel"])
-        XCTAssertTrue(contents.buttons["chapter-1"].waitForExistence(timeout: 15))
-        try captureCreative("iphone-contents-sa")
-    }
-
-    // MARK: - Header and search art, v3 (the appstore-creative skill)
-
-    /// One idea, in both store languages: 2.47 with every word explained, at the
-    /// largest text size, so it reads when the art is shrunk to a search card.
-    /// Translation and meaning are turned off (a real reader setting) so the
-    /// shloka and its words fill the screen.
+    /// The header's large phone: 2.47 with every word explained, at the largest
+    /// text size, so it reads when the art is shrunk. Translation and meaning
+    /// are turned off (a real reader setting) so the shloka and its words fill
+    /// the screen.
     ///
-    /// Per language, on a phone: `words` with the rail closed. The rail slides
-    /// the page 72pt, which cuts the shloka's long lines, and the page is too
-    /// short to scroll the shloka away, so a phone shot with the rail open would
-    /// show a misquoted verse. On an iPad: `words` with the rail open, where the
-    /// column is narrow enough that nothing is cut. `-seedProgress` has the
-    /// first badge already earned, so no "First Step" toast lands on the page.
-    func testCreativeCapturesV3() throws {
-        #if os(iOS)
-        let pad = UIDevice.current.userInterfaceIdiom == .pad
-        #else
-        let pad = false
-        #endif
+    /// Per language, on a phone, with the rail closed: the rail slides the page
+    /// 72pt, which cuts the shloka's long lines, and the page is too short to
+    /// scroll the shloka away, so a shot with the rail open would show a
+    /// misquoted verse. `-seedProgress` has the first badge already earned, so
+    /// no "First Step" toast lands on the page. Run it on the iPhone.
+    func testCreativeCapturesWords() throws {
         for (lang, english) in [("en", true), ("sa", false)] {
-            if pad {
-                let app = openWordsVerse(english: english, large: true)
-                app.buttons["menuButton"].tap()
-                try captureCreative("ipad-words-\(lang)")
-                app.terminate()
-                continue
-            }
             let app = openWordsVerse(english: english, large: true)
             try captureCreative("phone-words-\(lang)")
             app.terminate()
         }
     }
 
-    // MARK: - Header and search art, v4: "What would Krishna say?" / "One verse a day"
-
-    /// The search art answers a question, so it shows a search for a feeling —
-    /// anger, क्रोध — and the verses that come back. The header is about the
-    /// habit, so it shows the progress panel with a seeded streak, in dark: the
-    /// search screen is black anyway, and in light the dimmed page behind the
-    /// panel shows as a grey band across the top that reads as a rendering fault
-    /// in a still (as in test4Progress). Full-text results lead and need no embedding
-    /// asset, so these are the same in the simulator as on a device.
-    func testCreativeCapturesV4() throws {
-        #if os(iOS)
-        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "phone"
-        #else
-        let device = "mac"
-        #endif
-        for (lang, english, query) in [("en", true, "anger"), ("sa", false, "क्रोध")] {
-            var arguments = ["-seedProgress", "-forceTheme", "light", "-openSearch"]
-            if english { arguments.append("-startInEnglish") }
-            var app = launch(arguments)
-            let field = app.textFields["searchField"]
-            XCTAssertTrue(field.waitForExistence(timeout: 15))
-            field.tap()
-            field.typeText(query + "\n")
-            Thread.sleep(forTimeInterval: 2.5)
-            app.scrollViews.firstMatch.swipeDown()     // puts the keyboard away (see test3Search)
-            try captureCreative("\(device)-search-\(lang)")
-            app.terminate()
-
-            arguments = ["-seedProgress", "-forceTheme", "dark", "-openProgressPanel"]
-            if english { arguments.append("-startInEnglish") }
-            app = launch(arguments)
-            XCTAssertTrue(app.buttons["progress-chapter-1"].waitForExistence(timeout: 15))
-            try captureCreative("\(device)-progress-\(lang)")
-            app.terminate()
-        }
-    }
-
-    // MARK: - Header and search art, v5: the reader's own pages only
-
     /// Every device in the art shows a page of the reader, light: a black
     /// search list or a dark panel on saffron reads as a different, darker app.
     /// The search art's answer to "What would Krishna say?" is 2.63, "from
     /// anger arises delusion", which tops a search for anger: shloka and
-    /// translation, its words on the iPad. The header's "One verse a day" uses
-    /// v3's 2.47 word by word (the welcome's quote is the Rig Veda's, not a
-    /// verse of the Gita, so it cannot stand for the day's verse).
-    func testCreativeCapturesV5() throws {
+    /// translation, its words on the iPad. The header's other two phones show it
+    /// too, one in each script. (The welcome's quote is the Rig Veda's, not a
+    /// verse of the Gita, so it cannot stand for "One verse a day".) Run it on
+    /// the iPhone and on the iPad.
+    func testCreativeCapturesAnswer() throws {
         #if os(iOS)
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         #else
@@ -590,6 +497,31 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1.5)
         return app
+    }
+
+    /// The third view: the side rail with Progress open beside it, scrolled to
+    /// the badges, the first ones earned (seeded), light. Run it on the iPhone.
+    func testCreativeCapturesRewards() throws {
+        for (lang, english) in [("en", true), ("sa", false)] {
+            var arguments = ["-seedProgress", "-forceTheme", "light", "-openProgressPanel"]
+            if english { arguments.append("-startInEnglish") }
+            let app = launch(arguments)
+            XCTAssertTrue(app.buttons["progress-chapter-1"].waitForExistence(timeout: 15))
+            let badge = app.buttons["badge-verses_100"]
+            for _ in 0 ..< 16 where !badge.isHittable { app.swipeUp() }
+            XCTAssertTrue(badge.isHittable, "the badges were never reached")
+            // A slow drag, no fling, so both scripts stop at the same place: the
+            // first row of badges just under the panel's title.
+            let first = app.buttons["badge-verses_1"]
+            let window = app.windows.firstMatch
+            let target = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0))
+                .withOffset(CGVector(dx: 0, dy: window.frame.height * 0.24))
+            first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.2, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.4)
+            Thread.sleep(forTimeInterval: 0.8)
+            try captureCreative("phone-rewards-\(lang)")
+            app.terminate()
+        }
     }
 
     /// 2.47 with translation and meaning switched off, the rail closed.
