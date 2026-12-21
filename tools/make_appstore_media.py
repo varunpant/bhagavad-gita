@@ -19,6 +19,8 @@ Stages, each skippable so a caption tweak does not mean a twelve-minute rerun:
     --ipad           the 13" iPad set instead
     --duo-outer      the iPhone Duo's closed screen, 1398x2034 (fold it first)
     --duo-inner      the iPhone Duo's open screen, 2853x2007 (open it first)
+    --release        this release's sets (iPhone 1206x2622, iPad 2064x2752, Duo
+                     2007x2853), English and Hindi, from raw/release/
 
 The capture itself lives in `app/Gita/GitaUITests/ScreenshotUITests.swift` —
 read that first if a panel is showing the wrong screen. The brand ramp is
@@ -78,6 +80,11 @@ PANEL = (1290, 2796)
 # wrong" rather than as "that is the wrong row". Composing both makes the
 # question moot.
 PANEL_65 = (1284, 2778)
+# This release's sets, one size per device, English and Hindi. App Store Connect
+# scales each down to that device's smaller sizes.
+RELEASE = OUT / "release-1.2"
+RELEASE_SIZES = {"iphone": (1206, 2622), "ipad": (2064, 2752), "duo": (2007, 2853)}
+DEVANAGARI_FACE = PROJECT / "Gita" / "Resources" / "Fonts" / "NotoSansDevanagari-Variable.ttf"
 # The 13" iPad panel. Required as soon as iPad stays in the app record, and the
 # iPad Pro 13-inch (M4) simulator is exactly this many pixels in portrait, so
 # the shot is placed rather than scaled.
@@ -271,6 +278,10 @@ def capture_card() -> None:
     if not english:
         raise SystemExit("error: the share card was not rendered\n" + result.stdout[-2000:])
     (RAW / "5-card.png").write_bytes(base64.b64decode(english[-1]))
+    # The Hindi store page shows the card the reader gets in Sanskrit.
+    sanskrit = re.findall(r"CARD_PNG sanskrit ([A-Za-z0-9+/=]+)", result.stdout)
+    if sanskrit:
+        (RAW / "5-card-sanskrit.png").write_bytes(base64.b64decode(sanskrit[-1]))
 
 
 def app_appears(movie: Path) -> float:
@@ -610,13 +621,31 @@ def drop(panel: Image.Image, box: tuple[int, int, int, int], radius: int) -> Non
     panel.paste(Image.new("RGB", panel.size, (0x6B, 0x22, 0x06)), (0, 0), shadow)
 
 
-def caption(panel: Image.Image, text: str, ink: tuple = (0x63, 0x22, 0x06)) -> int:
-    """Two centred lines at the top. Returns the y the artwork may start at."""
+def caption_font(size: int, devanagari: bool = False) -> ImageFont.FreeTypeFont:
+    """Georgia Bold, or for Devanagari the app's own Noto Sans at its heaviest
+    weight: Georgia has no Devanagari, and a fallback face would not match."""
+    if not devanagari:
+        return ImageFont.truetype(SERIF_BOLD, size)
+    face = ImageFont.truetype(str(DEVANAGARI_FACE), size)
+    face.set_variation_by_axes([800])
+    return face
+
+
+def caption(panel: Image.Image, text: str, ink: tuple = (0x63, 0x22, 0x06),
+            devanagari: bool = False) -> int:
+    """Two centred lines at the top. Returns the y the artwork may start at.
+
+    The type is 88pt-at-1290 unless a line would run past 90% of the panel's
+    width, in which case it steps down until the longest line fits."""
     k = scale(panel)
     draw = ImageDraw.Draw(panel)
-    face = ImageFont.truetype(SERIF_BOLD, int(88 * k))
+    size = int(88 * k)
+    face = caption_font(size, devanagari)
+    while size > 40 and max(draw.textlength(line, font=face) for line in text.split("\n")) > panel.width * 0.9:
+        size -= 2
+        face = caption_font(size, devanagari)
     top = int(186 * k)
-    spacing = int(26 * k)
+    spacing = int((40 if devanagari else 26) * k)
 
     # The ink is chosen per panel, against that panel's own ground: cream on the
     # dark and the vermillion, deep brown on the parchment and the saffron. One
@@ -646,7 +675,8 @@ def caption(panel: Image.Image, text: str, ink: tuple = (0x63, 0x22, 0x06)) -> i
 
 def device_panel(shot: Image.Image, text: str, size: tuple[int, int] = PANEL,
                  across: float = 0.72, corner: float = 0.105,
-                 palette: tuple | None = None, whole: bool = False) -> Image.Image:
+                 palette: tuple | None = None, whole: bool = False,
+                 devanagari: bool = False) -> Image.Image:
     """A screenshot in a device, running off the bottom edge of the panel.
 
     `across` and `corner` are what make the same drawing work for a tablet: an
@@ -657,7 +687,7 @@ def device_panel(shot: Image.Image, text: str, size: tuple[int, int] = PANEL,
     top_colour, bottom_colour, ink = palette or PANEL_GROUNDS["1-sanskrit"]
     panel = textured(size, top_colour, bottom_colour)
     k = scale(panel)
-    top = caption(panel, text, ink=ink) + int(96 * k)
+    top = caption(panel, text, ink=ink, devanagari=devanagari) + int(96 * k)
 
     width = int(size[0] * across)
     height = int(width * shot.height / shot.width)
@@ -684,11 +714,11 @@ def device_panel(shot: Image.Image, text: str, size: tuple[int, int] = PANEL,
 
 
 def card_panel(card: Image.Image, text: str, size: tuple[int, int] = PANEL,
-               palette: tuple | None = None) -> Image.Image:
+               palette: tuple | None = None, devanagari: bool = False) -> Image.Image:
     """The share card is square and is its own artwork — no phone around it."""
     top_colour, bottom_colour, ink = palette or PANEL_GROUNDS["5-card"]
     panel = textured(size, top_colour, bottom_colour)
-    top = caption(panel, text, ink=ink)
+    top = caption(panel, text, ink=ink, devanagari=devanagari)
 
     # The square is sized to the space under the caption as well as to the
     # width, or on a landscape panel it runs off the foot.
@@ -816,6 +846,158 @@ def compose_duo(folder: str, out: Path, size: tuple[int, int], landscape: bool) 
         print(f"    {name}")
 
 
+def framed(shot: Image.Image, width: int, corner: float, k: float) -> Image.Image:
+    """The shot in a dark bezel with rounded corners, as RGBA."""
+    height = int(width * shot.height / shot.width)
+    bezel, radius = int(14 * k), int(width * corner)
+    body = Image.new("RGBA", (width, height), (0x1A, 0x14, 0x12, 255))
+    inner = shot.resize((width - bezel * 2, height - bezel * 2), Image.LANCZOS)
+    body.paste(inner, (bezel, bezel), rounded(inner.size, radius - bezel))
+    body.putalpha(rounded(body.size, radius))
+    return body
+
+
+def pair_panel(left: Image.Image, right: Image.Image, text: str, size: tuple[int, int],
+               palette: tuple, devanagari: bool = False, corner: float = 0.105) -> Image.Image:
+    """Two devices, tilted towards each other, the second a little lower and in
+    front. They meet only at their bezels' edges, so neither covers a line."""
+    top_colour, bottom_colour, ink = palette
+    panel = textured(size, top_colour, bottom_colour)
+    k = scale(panel)
+    top = caption(panel, text, ink=ink, devanagari=devanagari) + int(130 * k)
+    W, H = size
+    width = int(W * (0.47 if H > W else 0.43))
+    # Keep both whole on a landscape panel; a portrait one may run off the foot.
+    if H < W:
+        width = min(width, int((H - top - 60 * k) * left.width / left.height / 1.04))
+    for shot, cx, drop_y, angle in ((left, 0.285, 0, 5), (right, 0.715, 0.035, -5)):
+        device = framed(shot, width, corner, k).rotate(angle, expand=True, resample=Image.BICUBIC)
+        x = int(W * cx - device.width / 2)
+        y = int(top + H * drop_y - 40 * k)
+        alpha = device.getchannel("A")
+        shadow = Image.new("L", size, 0)
+        shadow.paste(alpha.point(lambda v: v * 150 // 255), (x, y + int(26 * k)))
+        shadow = shadow.filter(ImageFilter.GaussianBlur(40 * k))
+        panel.paste(Image.new("RGB", size, (0x3A, 0x14, 0x04)), (0, 0), shadow)
+        panel.paste(device, (x, y), device)
+    return panel
+
+
+SAFFRON, INK, PARCHMENT, VERMILLION, SEPIA = (PANEL_GROUNDS[n] for n in
+    ("3-search", "2-english", "1-sanskrit", "4-progress", "5-card"))
+
+# The ten panels. Each: name, kind, ground, then per locale (shots, caption).
+# Shots are names in raw/release/<device>/ (".png" left off); the card is
+# raw/5-card*. The grounds are the old set's five, ordered so no two
+# neighbours share one, or two that look alike (parchment and sepia).
+# 0 differs per device: on the iPhone it is the shared "Turn it sideways"
+# landing, rendered by RigVeda's store template, not here.
+OPENERS = {
+    "ipad": ("0-ipad", "pair", PARCHMENT,
+             {"en": (["verse-sa", "words-en"], "The whole Gita,\non a page made for iPad"),
+              "hi": (["verse-sa", "words-sa"], "पूरी गीता,\niPad के बड़े पन्ने पर")}),
+    "duo": ("0-duo", "device", PARCHMENT,
+            {"en": (["spread"], "Unfold it, and read\nthe Gita like a book"),
+             "hi": (["spread"], "खोलिए, और गीता\nकिताब की तरह पढ़िए")}),
+}
+RELEASE_PANELS = [
+    ("1-sanskrit", "device", SAFFRON,
+     {"en": (["verse-sa"], "All 700 verses,\nin the original Sanskrit"),
+      "hi": (["verse-sa"], "सभी ७०० श्लोक,\nमूल संस्कृत में")}),
+    ("2-switch", "pair", INK,
+     {"en": (["verse-sa", "verse-en"], "Switch between Sanskrit\nand English, any time"),
+      "hi": (["verse-sa", "verse-en"], "संस्कृत और अंग्रेज़ी,\nजब चाहें बदलें")}),
+    ("3-words", "device", PARCHMENT,
+     {"en": (["words-en"], "Word by word,\nin transliteration"),
+      "hi": (["words-sa"], "हर शब्द का अर्थ,\nहिंदी में")}),
+    ("4-scripts", "pair", VERMILLION,
+     {"en": (["words-en", "words-sa"], "In transliteration,\nor with Hindi"),
+      "hi": (["words-sa", "words-en"], "हिंदी में,\nया लिप्यंतरण में")}),
+    ("5-meaning", "device", SEPIA,
+     {"en": (["answer-en"], "A translation and meaning\nfor every verse"),
+      "hi": (["answer-sa"], "हर श्लोक का\nअनुवाद और भावार्थ")}),
+    ("6-contents", "device", SAFFRON,
+     {"en": (["contents-en"], "Every chapter, the famous\nverses ringed in gold"),
+      "hi": (["contents-sa"], "हर अध्याय, प्रसिद्ध\nश्लोक सुनहरे घेरे में")}),
+    ("7-share", "card", INK,
+     {"en": (["5-card"], "Share any verse\nas a card"),
+      "hi": (["5-card-sanskrit"], "कोई भी श्लोक\nकार्ड बनाकर भेजें")}),
+    ("8-progress", "device", PARCHMENT,
+     {"en": (["progress-en"], "Track your progress,\nchapter by chapter"),
+      "hi": (["progress-sa"], "अपनी प्रगति देखें,\nअध्याय दर अध्याय")}),
+    ("9-badges", "device", VERMILLION,
+     {"en": (["rewards-en"], "Earn badges\nas you read"),
+      "hi": (["rewards-sa"], "पढ़ते हुए\nपदक पाएँ")}),
+]
+
+
+def release_shot(device: str, name: str) -> Image.Image:
+    """A release capture, stood upright, with a panel's dimmed status strip
+    (the page behind it, showing above the panel) painted the panel's colour."""
+    # "spread" is the open Duo on its side, two pages (raw/duo-inner/): the
+    # simulator will not reliably turn on its side for a test, so the release
+    # set is upright and only its opener is the book.
+    path = (RAW / f"{name}.png" if name.startswith("5-card")
+            else RAW / "duo-inner" / "1-sanskrit.png" if name == "spread"
+            else RAW / "release" / device / f"{name}.png")
+    if not path.exists():
+        raise SystemExit(f"error: {path.relative_to(ROOT)} is missing — capture first")
+    shot = Image.open(path).convert("RGB")
+    if name == "spread":
+        return upright(shot, True, turn=-90)
+    if name.split("-")[0] in ("contents", "progress", "rewards"):
+        W, H = shot.size
+        x = W * 2 // 3
+        grey = shot.getpixel((x, 4))
+        if max(grey) < 235:                      # dimmed: not the panel's white
+            y = 0
+            while y < H // 8 and sum(abs(a - b) for a, b in zip(shot.getpixel((x, y)), grey)) < 8:
+                y += 1
+            rx = 0
+            while rx < W // 3 and sum(abs(a - b) for a, b in zip(shot.getpixel((rx, 4)), grey)) >= 8:
+                rx += 1
+            ImageDraw.Draw(shot).rectangle([rx, 0, W, y - 1], fill=shot.getpixel((x, y + 3)))
+    return shot
+
+
+def compose_release(devices=("iphone", "ipad", "duo")) -> None:
+    """This release's sets, in English and Hindi. The preview videos are
+    carried over unchanged into release-1.2/video/."""
+    for device in devices:
+        size = RELEASE_SIZES[device]
+        across, corner = {"iphone": (0.72, 0.105), "ipad": (0.80, 0.04), "duo": (0.80, 0.06)}[device]
+        capture = "phone" if device == "iphone" else device
+        panels = ([OPENERS[device]] if device in OPENERS else []) + RELEASE_PANELS
+        for locale in ("en", "hi"):
+            folder = RELEASE / device / locale
+            folder.mkdir(parents=True, exist_ok=True)
+            devanagari = locale == "hi"
+            if device == "iphone":
+                # RigVeda's template draws it at 1290 wide, the same aspect.
+                landing = RAW / "release" / f"landing-{locale}.png"
+                if not landing.exists():
+                    raise SystemExit("error: no landing — run RigVeda's design/store-template/"
+                                     f"landing.mjs gita-release-{locale}")
+                Image.open(landing).convert("RGB").resize(size, Image.LANCZOS).save(folder / "0-landing.png")
+            for name, kind, palette, per_locale in panels:
+                names, text = per_locale[locale]
+                shots = [release_shot(capture, n) for n in names]
+                if kind == "pair":
+                    panel = pair_panel(shots[0], shots[1], text, size, palette, devanagari, corner)
+                elif kind == "card":
+                    panel = card_panel(shots[0], text, size, palette=palette, devanagari=devanagari)
+                else:
+                    panel = device_panel(shots[0], text, size, across=across, corner=corner,
+                                         palette=palette, whole=shots[0].width > shots[0].height,
+                                         devanagari=devanagari)
+                panel.save(folder / f"{name}.png")
+            print(f"    {device}/{locale}: {len(panels) + (device == 'iphone')} panels")
+    video = RELEASE / "video"
+    video.mkdir(parents=True, exist_ok=True)
+    for name in ("preview.mp4", "preview-ipad.mp4"):
+        shutil.copy2(VIDEO / name, video / name)
+
+
 def compose() -> None:
     """Both iPhone sets, from the same captures.
 
@@ -864,11 +1046,18 @@ def main() -> None:
                         help="shoot the iPhone Duo's closed screen (fold it in the simulator first)")
     parser.add_argument("--duo-inner", action="store_true",
                         help="shoot the iPhone Duo's open screen (open it in the simulator first)")
+    parser.add_argument("--release", action="store_true",
+                        help="compose this release's iPhone, iPad and Duo sets, English and Hindi")
     parser.add_argument("--ipad-video", action="store_true",
                         help="record the iPad app preview (1200x1600)")
     options = parser.parse_args()
 
     RAW.mkdir(parents=True, exist_ok=True)
+
+    if options.release:
+        compose_release()
+        print(f"\nrelease -> {RELEASE.relative_to(ROOT)}")
+        return
 
     if options.compose_only:
         compose()

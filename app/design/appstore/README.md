@@ -100,6 +100,31 @@ One system across every set, so the listing reads as one product.
 
 ---
 
+## Release 1.2 — ten panels per device, English and Hindi
+
+`release-1.2/` is what gets uploaded for 1.2. One size per device (App Store
+Connect scales it down to that device's smaller sizes):
+
+| Folder | Size | Slot |
+| --- | --- | --- |
+| `release-1.2/iphone/{en,hi}/` | 1206 × 2622 | iPhone 6.3" (the 6.9" and 6.5" rows can use their own sets below) |
+| `release-1.2/ipad/{en,hi}/` | 2064 × 2752 | iPad 13" |
+| `release-1.2/duo/{en,hi}/` | 2007 × 2853 | iPhone Duo, open, upright (its opener is the open Duo on its side, two pages) |
+| `release-1.2/video/` | 886 × 1920, 1200 × 1600 | the previews, carried over unchanged |
+
+The panels, in order: the opener (iPhone: RigVeda's shared "Turn it sideways"
+landing; iPad and Duo their own), all 700 verses in Sanskrit, Sanskrit and
+English side by side, word by word in transliteration, transliteration beside
+Hindi, translation and meaning (2.63), the contents, the share card, Progress,
+badges. Every screen is the light theme. The grounds are the old set's five,
+ordered so that no two neighbours match. Hindi captions are in the app's own
+Noto Sans Devanagari.
+
+    # captures: testReleaseCaptures on the iPhone, the iPad, and the open Duo
+    #   (upright), into raw/release/<device>/
+    # landing:  (RigVeda) design/store-template: node landing.mjs gita-release-en gita-release-hi
+    .venv/bin/python tools/make_appstore_media.py --release
+
 ## iPhone — five panels
 
 What is built, and the caption each carries:

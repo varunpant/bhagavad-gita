@@ -59,9 +59,12 @@ final class ScreenshotUITests: XCTestCase {
         )
     }
 
+    /// Added to every launch: the release captures turn two pages on for the Duo.
+    private var alwaysArguments: [String] = []
+
     private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-resetSettings", "-skipSplash"] + arguments
+        app.launchArguments += ["-resetSettings", "-skipSplash"] + arguments + alwaysArguments
         #if os(iOS)
         // Bigger type on a tablet, because that is what a tablet is read at.
         //
@@ -499,14 +502,16 @@ final class ScreenshotUITests: XCTestCase {
         return app
     }
 
-    /// The third view: the side rail with Progress open beside it, scrolled to
-    /// the badges, the first ones earned (seeded), light. Run it on the iPhone.
+    /// The side rail with Progress open beside it, light, seeded: first its top
+    /// (the ring, the streak, the chapters), then scrolled to the badges, the
+    /// first ones earned. Run it on the iPhone.
     func testCreativeCapturesRewards() throws {
         for (lang, english) in [("en", true), ("sa", false)] {
             var arguments = ["-seedProgress", "-forceTheme", "light", "-openProgressPanel"]
             if english { arguments.append("-startInEnglish") }
             let app = launch(arguments)
             XCTAssertTrue(app.buttons["progress-chapter-1"].waitForExistence(timeout: 15))
+            try captureCreative("phone-progress-\(lang)")      // the top: ring, streak, chapters
             let badge = app.buttons["badge-verses_100"]
             for _ in 0 ..< 16 where !badge.isHittable { app.swipeUp() }
             XCTAssertTrue(badge.isHittable, "the badges were never reached")
@@ -521,6 +526,68 @@ final class ScreenshotUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.8)
             try captureCreative("phone-rewards-\(lang)")
             app.terminate()
+        }
+    }
+
+    // MARK: - This release's store screenshots (make_appstore_media.py --release)
+
+    /// Every light screen the release set is drawn from, on whatever device it
+    /// runs on, into `raw/release/<phone|ipad|duo>/`: 2.47 in both scripts,
+    /// 2.47 word by word in both, 2.63 translated in both, the contents, the
+    /// top of Progress and its badges. Run it on the iPhone, the iPad, and the
+    /// open Duo on its side (`TEST_RUNNER_GITA_ORIENTATION=landscape`).
+    func testReleaseCaptures() throws {
+        #if os(iOS)
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        let pad = false
+        #endif
+        let landscape = ProcessInfo.processInfo.environment["GITA_ORIENTATION"] == "landscape"
+        let device = pad ? "ipad" : landscape ? "duo" : "phone"
+        // The open Duo on its side is a book: two pages, as a reader has it.
+        if landscape { alwaysArguments = ["-twoPages"] }
+        let folder = Self.output.appendingPathComponent("release/\(device)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func shot(_ name: String) throws {
+            Thread.sleep(forTimeInterval: 1.2)
+            try XCUIScreen.showing().screenshot().pngRepresentation
+                .write(to: folder.appendingPathComponent("\(name).png"))
+        }
+        // A phone page is too short for the words beside the translation, so
+        // there the words stand alone; a tablet or a spread has room for all.
+        let roomy = pad || landscape
+        for (lang, english) in [("en", true), ("sa", false)] {
+            // Reaching 2.47 earns its goal: a toast and confetti for about four
+            // seconds, which would sit over the verse in the shot.
+            var app = openVerse(2, 47, english: english, translation: true, meaning: true, words: false)
+            Thread.sleep(forTimeInterval: 5.5)
+            try shot("verse-\(lang)"); app.terminate()
+            app = openVerse(2, 47, english: english, translation: roomy, meaning: false, words: true)
+            Thread.sleep(forTimeInterval: 5.5)
+            try shot("words-\(lang)"); app.terminate()
+            app = openVerse(2, 63, english: english, translation: true, meaning: true, words: false)
+            try shot("answer-\(lang)"); app.terminate()
+
+            var arguments = ["-seedProgress", "-forceTheme", "light", "-openContentsPanel"]
+            if english { arguments.append("-startInEnglish") }
+            app = launch(arguments)
+            XCTAssertTrue(app.buttons["chapter-1"].waitForExistence(timeout: 15))
+            try shot("contents-\(lang)"); app.terminate()
+
+            arguments = ["-seedProgress", "-forceTheme", "light", "-openProgressPanel"]
+            if english { arguments.append("-startInEnglish") }
+            app = launch(arguments)
+            XCTAssertTrue(app.buttons["progress-chapter-1"].waitForExistence(timeout: 15))
+            try shot("progress-\(lang)")
+            let badge = app.buttons["badge-verses_100"]
+            for _ in 0 ..< 16 where !badge.isHittable { app.swipeUp() }
+            let window = app.windows.firstMatch
+            let target = window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0))
+                .withOffset(CGVector(dx: 0, dy: window.frame.height * 0.24))
+            app.buttons["badge-verses_1"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.2, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.4)
+            Thread.sleep(forTimeInterval: 0.8)
+            try shot("rewards-\(lang)"); app.terminate()
         }
     }
 
