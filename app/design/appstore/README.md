@@ -110,7 +110,22 @@ Connect scales it down to that device's smaller sizes):
 | `release-1.2/iphone/{en,hi}/` | 1206 × 2622 | iPhone 6.3" (the 6.9" and 6.5" rows can use their own sets below) |
 | `release-1.2/ipad/{en,hi}/` | 2064 × 2752 | iPad 13" |
 | `release-1.2/duo/{en,hi}/` | 2007 × 2853 | iPhone Duo, open, upright (its opener is the open Duo on its side, two pages) |
-| `release-1.2/video/` | 886 × 1920, 1200 × 1600 | the previews, carried over unchanged |
+| `release-1.2/video/` | 886 × 1920, 1200 × 1600 | the previews: iPhone and iPad carried over unchanged, plus `preview-duo.mp4` |
+
+`preview-duo.mp4` (886 × 1920, the size App Store Connect takes for the Duo)
+is the Duo through its three postures: closed on the front screen, half open
+on its side as a two-page book, open flat. `--duo-video` makes it on the
+simulator alone: it presses Device Hub's own Closed / Partially Open / Open
+buttons through System Events while `testDuoTour` turns pages, and records
+each screen in turn. Needs Device Hub showing the booted Duo, and the
+terminal allowed under Privacy > Accessibility. Two simulator quirks it
+works round: only one recording at a time per simulator (a stuck one clears
+on reboot), and no frames at all while a screen is off.
+
+**Caveat:** the two pages depend on the simulator being on its side. Neither
+Device Hub's rotation nor XCUIDevice turned the app reliably; the take used
+was recorded with the device left in landscape by an earlier run. If a new
+take comes out upright, turn the Duo to Landscape Left in Device Hub first.
 
 The panels, in order: the opener (iPhone: RigVeda's shared "Turn it sideways"
 landing; iPad and Duo their own), all 700 verses in Sanskrit, Sanskrit and

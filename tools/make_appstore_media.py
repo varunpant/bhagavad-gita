@@ -19,6 +19,8 @@ Stages, each skippable so a caption tweak does not mean a twelve-minute rerun:
     --ipad           the 13" iPad set instead
     --duo-outer      the iPhone Duo's closed screen, 1398x2034 (fold it first)
     --duo-inner      the iPhone Duo's open screen, 2853x2007 (open it first)
+    --duo-video      the iPhone Duo's preview, 886x1920: closed, half open, open
+                     (Device Hub open on the Duo; it folds it and records)
     --release        this release's sets (iPhone 1206x2622, iPad 2064x2752, Duo
                      2007x2853), English and Hindi, from raw/release/
 
@@ -998,6 +1000,246 @@ def compose_release(devices=("iphone", "ipad", "duo")) -> None:
         shutil.copy2(VIDEO / name, video / name)
 
 
+# ------------------------------------------------------- the iPhone Duo's preview
+#
+# The Duo through its three postures: closed, half open, open. The simulator
+# can only be folded from Device Hub, so this drives Device Hub's own posture
+# buttons (Closed, Partially Open, Open) through System Events, and takes turns
+# with `testDuoTour` through marker files: the test says `ready` and
+# `<scene>-done`, this says `go-<scene>` once the device is in that posture and
+# being recorded. Only one recording at a time is allowed per simulator, so the
+# front screen and the inner one are recorded one after the other.
+#
+# Needs Device Hub open on the iPhone Duo, and the terminal allowed to control
+# the computer (System Settings > Privacy > Accessibility).
+
+DUO_TAKE = VIDEO / "duo-take"
+DUO_HUB_BAR = ("group 3 of splitter group 1 of group 1 of splitter group 1 "
+               "of group 1 of window 1")
+# App Store Connect takes the standard iPhone preview size for the Duo; neither
+# of its screens is that shape, so the footage sits on a card, never stretched.
+DUO_SCENES = [
+    ("front", "front.mov", "Closed, the front screen,\ncontrols down the side"),
+    ("half", "inner.mov", "Half open, it is a book:\ntwo pages, the rest fades"),
+    ("open", "inner.mov", "Open flat, the verse\nand its meaning side by side"),
+]
+DUO_POSTURES = ("CLOSED", "HALF OPEN", "OPEN")
+CROSSFADE = 0.35
+
+
+def device_hub(button: str) -> None:
+    """Press one of Device Hub's action-bar buttons, found by its tooltip."""
+    script = f"""tell application "System Events" to tell process "DeviceHub"
+      set frontmost to true
+      repeat with b in (buttons of {DUO_HUB_BAR})
+        if (help of b as text) is "{button}" then
+          click b
+          return "ok"
+        end if
+      end repeat
+      return "missing"
+    end tell"""
+    answer = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    if answer.stdout.strip() != "ok":
+        raise SystemExit(f"error: no {button} button in Device Hub — show the iPhone Duo "
+                         f"there first\n{answer.stderr}")
+    print(f"  posture: {button}")
+
+
+def record_duo_tour(udid: str) -> None:
+    import json
+    import time
+
+    marks = DUO_TAKE / "marks"
+    shutil.rmtree(DUO_TAKE, ignore_errors=True)
+    marks.mkdir(parents=True)
+
+    def wait(name: str, limit: float = 120) -> None:
+        for _ in range(int(limit * 10)):
+            if (marks / name).exists():
+                return
+            time.sleep(0.1)
+        raise SystemExit(f"error: the tour never reached {name}")
+
+    def record(display: str, name: str):
+        recorder = subprocess.Popen(
+            ["xcrun", "simctl", "io", udid, "recordVideo", f"--display={display}",
+             "--codec=h264", "--force", str(DUO_TAKE / name)],
+            stderr=subprocess.PIPE, text=True)
+        line = recorder.stderr.readline()
+        while "Recording started" not in line:
+            if recorder.poll() is not None:
+                raise SystemExit(f"error: could not record display {display}: {line}"
+                                 "(a stuck recording clears when the simulator reboots)")
+            line = recorder.stderr.readline()
+        return recorder, time.time()
+
+    def stop(recorder) -> None:
+        recorder.send_signal(signal.SIGINT)
+        recorder.wait(timeout=60)
+
+    times: dict[str, float] = {}
+
+    def mark(name: str, start: float) -> None:
+        times[name] = round(time.time() - start, 2)
+
+    device_hub("Closed")
+    time.sleep(3)
+    env = dict(os.environ, TEST_RUNNER_GITA_TOUR_DIR=str(marks))
+    test = subprocess.Popen(
+        ["xcodebuild", "-scheme", "Gita", "-derivedDataPath", str(DERIVED),
+         "-destination", f"id={udid}", "test-without-building",
+         "-only-testing:GitaUITests/ScreenshotUITests/testDuoTour"],
+        cwd=PROJECT, env=env, stdout=open(DUO_TAKE / "test.log", "w"), stderr=subprocess.STDOUT)
+    print("  waiting for the app")
+    wait("ready", 300)
+
+    recorder, start = record("1", "front.mov")      # the front screen
+    time.sleep(0.6)
+    mark("front", start); (marks / "go-front").touch()
+    wait("front-done"); mark("front-done", start)
+    time.sleep(0.4); stop(recorder)
+
+    device_hub("Partially Open")
+    time.sleep(1.5)
+    recorder, start = record("3", "inner.mov")      # the inner screen
+    (marks / "go-half").touch()
+    wait("half-start"); mark("half", start)
+    wait("half-done"); mark("half-done", start)
+    device_hub("Open")
+    time.sleep(2.5)
+    mark("open", start); (marks / "go-open").touch()
+    wait("open-done"); mark("open-done", start)
+    time.sleep(0.5); stop(recorder)
+
+    (marks / "go-end").touch()
+    if test.wait(timeout=120) != 0:
+        raise SystemExit(f"error: testDuoTour failed — see {DUO_TAKE / 'test.log'}")
+    (DUO_TAKE / "marks.json").write_text(json.dumps(times, indent=1))
+    print(f"  recorded: {times}")
+
+
+def duo_scene_card(text: str, posture: int, box: tuple[int, int, int, int]) -> Image.Image:
+    """The still behind one scene: parchment, the caption, a bezel where the
+    footage goes, and the three postures under it with this one lit."""
+    top_colour, bottom_colour, ink = PANEL_GROUNDS["1-sanskrit"]
+    card = textured(PREVIEW, top_colour, bottom_colour)
+    caption(card, text, ink=ink)
+    left, top, width, height = box
+    k = scale(card)
+    bezel = int(12 * k)
+    drop(card, (left - bezel, top - bezel, width + 2 * bezel, height + 2 * bezel), int(70 * k))
+    ImageDraw.Draw(card).rounded_rectangle(
+        [left - bezel, top - bezel, left + width + bezel, top + height + bezel],
+        radius=int(70 * k), fill=(0x1A, 0x14, 0x12))
+    draw = ImageDraw.Draw(card)
+    face = ImageFont.truetype(SERIF_BOLD, int(34 * k))
+    words = [(w, draw.textlength(w, font=face)) for w in DUO_POSTURES]
+    gap = int(70 * k)
+    x = (PREVIEW[0] - sum(w for _, w in words) - gap * (len(words) - 1)) / 2
+    y = top + height + bezel + int(110 * k)
+    for index, (word, w) in enumerate(words):
+        lit = index == posture
+        draw.text((x, y), word, font=face, fill=ink if lit else (0xB8, 0x9C, 0x78))
+        if lit:
+            draw.rounded_rectangle([x, y + int(54 * k), x + w, y + int(60 * k)],
+                                   radius=3, fill=(0xC2, 0x41, 0x0C))
+        x += w + gap
+    return card
+
+
+def after_black(source: Path, start: float, end: float) -> float:
+    """Where a scene's footage really starts: a Duo screen is black for a
+    moment after the fold changes, until it wakes, and none of that belongs in
+    the preview. Skips any black that begins in the scene's first 4s."""
+    result = run(["ffmpeg", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(source),
+                  "-vf", "blackdetect=d=0.05:pix_th=0.12", "-an", "-f", "null", "-"])
+    # The recorder writes no frames at all while a screen is off, so first
+    # move to the first frame there is; then past any black still in it.
+    frames = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                  "frame=pts_time", "-of", "csv=p=0", "-read_intervals", f"{start:.2f}%+6",
+                  str(source)]).stdout.split()
+    lit = [float(t) for t in frames if t.strip() and float(t) >= start - 0.5]
+    # It may also write one stale frame as it starts, then nothing until the
+    # screen wakes: start after the last silence longer than 0.4s.
+    woke = start
+    for before, after in zip(lit, lit[1:]):
+        if after - before > 0.4:
+            woke = after
+    if lit and lit[0] > woke:
+        woke = lit[0]
+    if woke > start:
+        start = woke + 0.3
+        result = run(["ffmpeg", "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(source),
+                      "-vf", "blackdetect=d=0.05:pix_th=0.12", "-an", "-f", "null", "-"])
+    skip = 0.0
+    for begin, finish in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", result.stderr):
+        if float(begin) < 4:
+            skip = max(skip, float(finish) + 0.15)
+    return start + skip
+
+
+def build_duo_preview() -> None:
+    import json
+
+    times = json.loads((DUO_TAKE / "marks.json").read_text())
+    work = Path(tempfile.mkdtemp(prefix="gita-duo-preview-"))
+    inputs: list[str] = []
+    graph: list[str] = []
+    durations: list[float] = []
+    for index, (scene, movie, text) in enumerate(DUO_SCENES):
+        source = DUO_TAKE / movie
+        # The size as decoded: a recording on its side carries a rotation that
+        # ffprobe's width and height leave out, and ffmpeg applies.
+        run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-frames:v", "1", str(work / "probe.png")])
+        sw, sh = Image.open(work / "probe.png").size
+        width = int(PREVIEW[0] * (0.80 if sh > sw else 0.90)) // 2 * 2
+        height = int(width * sh / sw) // 2 * 2
+        left = (PREVIEW[0] - width) // 2
+        top = 380 if sh > sw else 380 + (1110 - height) // 2
+        duo_scene_card(text, index, (left, top, width, height)).save(work / f"bg{index}.png")
+        rounded((width, height), int(width * 0.075)).save(work / f"mask{index}.png")
+        start, end = times[scene], times[f"{scene}-done"]
+        start = after_black(source, start, end)
+        durations.append(end - start)
+        n = len(inputs) // 2
+        inputs += ["-loop", "1", "-t", f"{end - start:.2f}", "-i", str(work / f"bg{index}.png"),
+                   "-ss", f"{start:.2f}", "-t", f"{end - start:.2f}", "-i", str(source),
+                   "-loop", "1", "-t", f"{end - start:.2f}", "-i", str(work / f"mask{index}.png")]
+        b, v, m = 3 * index, 3 * index + 1, 3 * index + 2
+        graph.append(f"[{v}:v]fps=30,scale={width}:{height},format=rgba[v{index}];"
+                     f"[{m}:v]format=gray,fps=30[m{index}];[v{index}][m{index}]alphamerge[a{index}];"
+                     f"[{b}:v]fps=30,format=rgba[b{index}];"
+                     f"[b{index}][a{index}]overlay={left}:{top}:shortest=1,setsar=1,format=yuv420p[s{index}]")
+    card = closing_card(PREVIEW, "closing-duo")
+    c = 3 * len(DUO_SCENES)
+    inputs += ["-loop", "1", "-t", f"{CARD_SECONDS}", "-i", str(card)]
+    graph.append(f"[{c}:v]fps=30,setsar=1,format=yuv420p[s{len(DUO_SCENES)}]")
+    durations.append(CARD_SECONDS)
+    inputs += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+
+    # Cross-fade each scene into the next.
+    last, offset = "s0", 0.0
+    for index in range(1, len(durations)):
+        offset += durations[index - 1] - CROSSFADE
+        out = f"x{index}" if index < len(durations) - 1 else "out"
+        graph.append(f"[{last}][s{index}]xfade=transition=fade:duration={CROSSFADE}:offset={offset:.2f}[{out}]")
+        last = out
+    total = sum(durations) - CROSSFADE * (len(durations) - 1)
+    if not 15 <= total <= 30:
+        raise SystemExit(f"error: the preview is {total:.1f}s; App Store Connect takes 15-30s")
+    out = VIDEO / "preview-duo.mp4"
+    result = run(["ffmpeg", "-y", *inputs, "-filter_complex", ";".join(graph),
+                  "-map", "[out]", "-map", f"{c + 1}:a",
+                  "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", "30",
+                  "-b:v", "12M", "-c:a", "aac", "-b:a", "128k", "-t", f"{total:.2f}",
+                  "-movflags", "+faststart", str(out)])
+    if result.returncode:
+        raise SystemExit("error: ffmpeg failed\n" + result.stderr[-3000:])
+    shutil.rmtree(work, ignore_errors=True)
+    print(f"  {out.relative_to(ROOT)}: {total:.1f}s")
+
+
 def compose() -> None:
     """Both iPhone sets, from the same captures.
 
@@ -1046,6 +1288,8 @@ def main() -> None:
                         help="shoot the iPhone Duo's closed screen (fold it in the simulator first)")
     parser.add_argument("--duo-inner", action="store_true",
                         help="shoot the iPhone Duo's open screen (open it in the simulator first)")
+    parser.add_argument("--duo-video", action="store_true",
+                        help="the iPhone Duo's preview: fold it through Device Hub and record")
     parser.add_argument("--release", action="store_true",
                         help="compose this release's iPhone, iPad and Duo sets, English and Hindi")
     parser.add_argument("--ipad-video", action="store_true",
@@ -1053,6 +1297,21 @@ def main() -> None:
     options = parser.parse_args()
 
     RAW.mkdir(parents=True, exist_ok=True)
+
+    if options.duo_video:
+        if not options.compose_only:
+            # The booted one: that is the one Device Hub is showing and folding.
+            listing = run(["xcrun", "simctl", "list", "devices", "booted"]).stdout
+            booted = re.findall(rf"{re.escape(DEVICE_DUO)} \(([0-9A-F-]+)\) \(Booted\)", listing)
+            if not booted:
+                raise SystemExit("error: boot the iPhone Duo and show it in Device Hub first")
+            udid = booted[0]
+            if not options.skip_build:
+                print("building for testing")
+                xcodebuild("-destination", f"id={udid}", "build-for-testing")
+            record_duo_tour(udid)
+        build_duo_preview()
+        return
 
     if options.release:
         compose_release()

@@ -591,6 +591,72 @@ final class ScreenshotUITests: XCTestCase {
         }
     }
 
+    // MARK: - The iPhone Duo's preview (make_appstore_media.py --duo-video)
+
+    /// The reader through the Duo's three postures: closed (the front screen),
+    /// half open, and open flat. The simulator can only be
+    /// folded from Device Hub, so the media script on the Mac does the folding
+    /// and the recording, and the two take turns through empty marker files in
+    /// `GITA_TOUR_DIR`: this side writes `ready` and `<scene>-done`, that side
+    /// writes `go-<scene>` once the device is in that posture and recording.
+    func testDuoTour() throws {
+        let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["GITA_TOUR_DIR"]
+                      ?? NSTemporaryDirectory() + "gita-duo-tour")
+        func signal(_ name: String) {
+            FileManager.default.createFile(atPath: dir.appendingPathComponent(name).path, contents: Data())
+        }
+        func waitFor(_ name: String) {
+            let path = dir.appendingPathComponent(name).path
+            for _ in 0 ..< 1200 where !FileManager.default.fileExists(atPath: path) {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: path), "the media script never sent \(name)")
+        }
+        func turn(_ forward: Bool, in app: XCUIApplication) {
+            let window = app.windows.firstMatch
+            let from = window.coordinate(withNormalizedOffset: CGVector(dx: forward ? 0.8 : 0.2, dy: 0.5))
+            let to = window.coordinate(withNormalizedOffset: CGVector(dx: forward ? 0.2 : 0.8, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+
+        let app = launch(["-seedProgress", "-forceTheme", "light"])
+        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 20))
+        app.open(URL(string: "gita://verse/2/47")!)
+        Thread.sleep(forTimeInterval: 6)            // the goal 2.47 earns, and its confetti
+        signal("ready")
+
+        // Closed: the front screen, its controls in the system's column.
+        waitFor("go-front")
+        Thread.sleep(forTimeInterval: 2.5)
+        turn(true, in: app)
+        Thread.sleep(forTimeInterval: 2.2)
+        turn(false, in: app)
+        Thread.sleep(forTimeInterval: 1.6)
+        app.buttons["footerLanguageToggle"].tap()
+        Thread.sleep(forTimeInterval: 2.6)
+        signal("front-done")
+
+        // Half open: the page stays, the chrome fades to a quarter.
+        // Upright throughout: on the simulator the app does not turn on its
+        // side on the open Duo, whatever turns the device (Device Hub's
+        // rotation or XCUIDevice), so half open here is the hinge bent like a
+        // laptop, where the header and footer fade.
+        waitFor("go-half")
+        signal("half-start")
+        Thread.sleep(forTimeInterval: 3)
+        turn(true, in: app)
+        Thread.sleep(forTimeInterval: 3)
+        signal("half-done")
+
+        // Open flat: the whole inner screen, the chrome back.
+        waitFor("go-open")
+        Thread.sleep(forTimeInterval: 2.5)
+        app.buttons["footerLanguageToggle"].tap()
+        Thread.sleep(forTimeInterval: 3)
+        signal("open-done")
+        waitFor("go-end")
+    }
+
     /// 2.47 with translation and meaning switched off, the rail closed.
     private func openWordsVerse(english: Bool, large: Bool) -> XCUIApplication {
         var arguments = ["-seedProgress", "-showWordByWord"]
