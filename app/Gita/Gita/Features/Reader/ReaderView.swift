@@ -109,6 +109,11 @@ struct ReaderView: View {
     /// A verse asked for by a widget before the corpus finished loading.
     @State private var pendingDeepLink: (chapter: Int, sutra: Int)?
 
+    /// Counts the verses gone to on purpose — a link, a bookmark, the
+    /// contents — as against a page turned. The resize task compares it across
+    /// its wait: see there.
+    @State private var jumps = 0
+
     /// Chrome brought back by tapping an edge, and the task that hides it again.
     @State private var chromeRevealed = false
     @State private var hideChrome: Task<Void, Never>?
@@ -177,6 +182,7 @@ struct ReaderView: View {
         // All the reader does is take the request and clear it.
         .onChange(of: drawer.requestedVerseID) { _, requested in
             guard let requested else { return }
+            jumps += 1
             currentVerseID = requested
             drawer.requestedVerseID = nil
         }
@@ -286,16 +292,21 @@ struct ReaderView: View {
             // older one: dragging a Mac window's edge changes it every frame,
             // and a `Task` per change queued a scroll per frame.
             .task(id: pageGeometry.size.width) {
+                // The verse is read before the wait, because during it the
+                // offset drifts and the binding can follow it to another verse.
+                guard let before = currentVerseID else { return }
+                let jumpsBefore = jumps
                 // After the rotation's own animation, which resizes the pages
                 // over a third of a second and leaves the offset wherever it
                 // was in the middle of that.
                 try? await Task.sleep(for: .milliseconds(350))
-                // The verse is read after the wait, not before it. Read before,
-                // a link that landed inside those 350ms was undone: the header
-                // took the linked verse and the pager was scrolled back to the
-                // old one. That is every cold launch from a widget or a shared
-                // link, because the first layout changes the width too.
-                guard !Task.isCancelled, let verse = currentVerseID else { return }
+                guard !Task.isCancelled else { return }
+                // But a verse gone to on purpose during the wait wins. Without
+                // this a link that landed inside those 350ms was undone — the
+                // header took the linked verse and the pager was scrolled back
+                // to the old one — and that is every cold launch from a widget
+                // or a shared link, because the first layout changes the width.
+                guard let verse = jumps == jumpsBefore ? before : currentVerseID else { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
@@ -728,6 +739,7 @@ struct ReaderView: View {
         guard let verse = library.verses.first(
             where: { $0.chapter == target.chapter && $0.sutra == target.sutra }
         ) else { return }
+        jumps += 1
         currentVerseID = verse.id
     }
 
