@@ -301,12 +301,11 @@ struct ReaderView: View {
                 // was in the middle of that.
                 try? await Task.sleep(for: .milliseconds(350))
                 guard !Task.isCancelled else { return }
-                // But a verse gone to on purpose during the wait wins. Without
-                // this a link that landed inside those 350ms was undone — the
-                // header took the linked verse and the pager was scrolled back
-                // to the old one — and that is every cold launch from a widget
-                // or a shared link, because the first layout changes the width.
-                guard let verse = jumps == jumpsBefore ? before : currentVerseID else { return }
+                // But a verse gone to on purpose during the wait wins: the rule
+                // and why it is this one are in `ResizeSettle`.
+                guard let verse = ResizeSettle.verse(before: before, jumpsBefore: jumpsBefore,
+                                                     jumpsNow: jumps, current: currentVerseID)
+                else { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
