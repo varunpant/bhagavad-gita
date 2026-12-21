@@ -17,6 +17,9 @@ Stages, each skippable so a caption tweak does not mean a twelve-minute rerun:
     --video-only     record the tour only
     --compose-only   just redraw the panels from what is already in raw/
     --ipad           the 13" iPad set instead
+    --mac            the Mac app's own window, 1440x900, English and Hindi, into
+                     release-1.2/mac/ (real screenshots: no ground, no caption)
+    --mac-video      the Mac preview, 1920x1080, recorded from the window
     --duo-outer      the iPhone Duo's closed screen, 1398x2034 (fold it first)
     --duo-inner      the iPhone Duo's open screen, 2853x2007 (open it first)
     --duo-video      the iPhone Duo's preview, 886x1920: closed, half open, open
@@ -51,6 +54,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
@@ -514,12 +518,16 @@ def caption_band(text: str, into: Path,
 
 def closing_card(frame: tuple[int, int] = PREVIEW, name: str = "closing") -> Path:
     """The last frame: the mark on the brand ground, the name, the promise."""
-    k = frame[0] / PREVIEW[0]
+    # Drawn for a tall phone. On a landscape frame — the Mac's — the same
+    # drawing is scaled to the height instead and starts higher, or the mark
+    # and three lines run off the foot.
+    landscape = frame[0] > frame[1]
+    k = frame[1] / 1300 if landscape else frame[0] / PREVIEW[0]
     card = ground(frame)
     side = int(360 * k)
     mark = brand_mark(side, GROUND_LIGHT)
 
-    top = int(frame[1] * 0.30)
+    top = int(frame[1] * (0.20 if landscape else 0.30))
     left = (frame[0] - side) // 2
     drop(card, (left, top, side, side), int(80 * k))
     card.paste(mark, (left, top), rounded(mark.size, int(80 * k)))
@@ -1000,6 +1008,277 @@ def compose_release(devices=("iphone", "ipad", "duo")) -> None:
         shutil.copy2(VIDEO / name, video / name)
 
 
+# ------------------------------------------------------------------ the Mac set
+#
+# Real screenshots: the Mac app's own window, exactly as it is on the screen,
+# at a size App Store Connect takes (1440x900; it also takes 1280x800,
+# 2560x1600 and 2880x1800). No ground, no caption, no frame — the window is the
+# picture, and the title bar is what says it is a Mac app.
+#
+# 1440x900 because this display is 2560x1080 at 1x, and its only 2x mode is
+# 1280x540 points, too short for any of the larger sizes. At 1x a 1440x900
+# window is 1440x900 pixels: nothing is scaled, so nothing is soft.
+#
+# The XCUITest captures cannot drive the Mac — they tap and swipe — so this
+# launches the built app itself with the same launch arguments, takes it to a
+# verse with a `gita://` link, sizes the window through System Events, and
+# shoots it with `screencapture -l`. `tools/mac_window.swift` finds the window
+# number and sends the clicks and scrolls the preview needs. The terminal needs
+# Privacy > Accessibility (to size the window) and Screen Recording.
+
+MAC_SHOT = (1440, 900)
+# The preview's window. 1920x1080 cannot be a window here: the Dock keeps a
+# window above y=992, so the take is 1600x900 and scaled up 1.2x — fine in a
+# video, and the same 16:9.
+MAC_TAKE = (1600, 900)
+PREVIEW_MAC = (1920, 1080)
+MAC_ORIGIN = (160, 60)
+MAC_RAW = RAW / "mac"
+# `-ApplePersistenceIgnoreState`: or macOS restores every window an earlier run
+# left open, and the shot is of one of those.
+MAC_LAUNCH = ["-ApplePersistenceIgnoreState", "YES",
+              "-resetSettings", "-skipSplash", "-seedProgress", "-forceTheme", "light"]
+
+# Per locale, the screens in order. "sa" is the reader in Sanskrit, whose
+# whole surface — headings, numerals, panels — is in Devanagari, so every shot
+# is wholly in one script. The English page leads with the Sanskrit verse, as
+# every other set does: the original is the argument.
+MAC_PANELS = {
+    "en": ["verse-sa", "verse-en", "words-en", "answer-en", "contents-en", "progress-en"],
+    "hi": ["verse-sa", "words-sa", "answer-sa", "contents-sa", "progress-sa", "verse-en"],
+}
+
+
+def mac_app() -> Path:
+    return DERIVED / "Build" / "Products" / "Debug" / "Gita.app"
+
+
+def mac_helper() -> Path:
+    """`tools/mac_window.swift`, compiled when it is newer than its binary."""
+    source = Path(__file__).resolve().parent / "mac_window.swift"
+    binary = DERIVED / "mac_window"
+    if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
+        DERIVED.mkdir(parents=True, exist_ok=True)
+        result = run(["swiftc", "-O", str(source), "-o", str(binary)])
+        if result.returncode != 0:
+            raise SystemExit("error: mac_window.swift did not compile\n" + result.stderr[-2000:])
+    return binary
+
+
+def mac_window(pid: int) -> tuple[int, int, int, int, int] | None:
+    """(number, x, y, width, height) of the app's document window."""
+    result = run([str(mac_helper()), "window", str(pid)])
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    return tuple(int(v) for v in result.stdout.split())        # type: ignore[return-value]
+
+
+def mac_do(*arguments: object) -> None:
+    run([str(mac_helper()), *map(str, arguments)])
+
+
+def mac_launch(arguments: list[str], size: tuple[int, int],
+               link: str | None = None, settle: float = 10.5) -> tuple[subprocess.Popen, tuple]:
+    """The app, running, its one window at `size`, in front, at `link`.
+
+    The resize is retried until it takes: System Events can see the process
+    a second or two before it can see its window, and a size set then is
+    simply refused.
+    """
+    app = mac_app()
+    process = subprocess.Popen([str(app / "Contents" / "MacOS" / "Gita"), *MAC_LAUNCH, *arguments],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    script = (f'tell application "System Events" to tell (first process whose unix id is {process.pid})\n'
+              f"set position of window 1 to {{{MAC_ORIGIN[0]}, {MAC_ORIGIN[1]}}}\n"
+              f"set size of window 1 to {{{size[0]}, {size[1]}}}\nend tell")
+    time.sleep(1.5)
+    for _ in range(30):
+        # Launched from a script, the app sits windowless in the background
+        # until it is activated; `open -a` finds the running copy and does that.
+        if mac_window(process.pid) is None:
+            run(["open", "-a", str(app)])
+            time.sleep(1.5)
+        run(["osascript", "-e", script])
+        window = mac_window(process.pid)
+        if window and window[3:] == size:
+            break
+        time.sleep(1)
+    else:
+        process.kill()
+        raise SystemExit(f"error: the window would not take {size[0]}x{size[1]} — "
+                         "is the terminal allowed under Privacy > Accessibility?")
+    # `open -a` both brings it to the front (a window behind another draws its
+    # traffic lights grey) and, with a link, delivers it to this window.
+    run(["open", "-a", str(app), *([link] if link else [])])
+    # Reaching 2.47 earns a goal once it has been read (3s), and its toast and
+    # confetti stay four seconds more.
+    time.sleep(settle)
+    return process, mac_window(process.pid)
+
+
+def flatten(path: Path) -> Image.Image:
+    """The window's rounded corners, filled square.
+
+    `screencapture -o` leaves them transparent, and App Store Connect refuses
+    any image with an alpha channel. Each clear pixel takes the colour of the
+    first solid one along its row — the title bar at the top, the page or the
+    rail at the foot — so the corner reads as the window's own edge.
+    """
+    shot = Image.open(path).convert("RGBA")
+    width, height = shot.size
+    pixels = shot.load()
+    for y in list(range(min(40, height))) + list(range(max(0, height - 40), height)):
+        row = [pixels[x, y] for x in range(width)]
+        if all(p[3] == 255 for p in row):
+            continue
+        solid = [x for x in range(width) if row[x][3] == 255]
+        if not solid:
+            continue
+        for x in range(width):
+            if row[x][3] < 255:
+                nearest = solid[0] if x < solid[0] else solid[-1]
+                pixels[x, y] = row[nearest][:3] + (255,)
+    return shot.convert("RGB")
+
+
+def capture_mac() -> None:
+    """Every screen the Mac set is drawn from, in both scripts."""
+    MAC_RAW.mkdir(parents=True, exist_ok=True)
+    print("capturing the Mac window")
+    shots = {
+        "verse": (["-forceTextSize", "large"], "gita://verse/2/47", None),
+        # Word by word sits under the meaning, so the page is scrolled to it.
+        "words": (["-forceTextSize", "large", "-showWordByWord"], "gita://verse/2/47", -14),
+        "answer": (["-forceTextSize", "large"], "gita://verse/2/63", None),
+        "contents": (["-openContentsPanel"], None, None),
+        "progress": (["-openProgressPanel"], None, None),
+    }
+    for lang in ("en", "sa"):
+        for name, (arguments, link, scroll) in shots.items():
+            extra = ["-startInEnglish"] if lang == "en" else []
+            process, window = mac_launch(arguments + extra, MAC_SHOT, link)
+            number, x, y, width, height = window
+            if scroll:
+                mac_do("scroll", x + width // 2, y + height // 2, scroll)
+                time.sleep(1.5)
+            raw = MAC_RAW / f"{name}-{lang}.raw.png"
+            run(["screencapture", "-x", "-o", "-l", str(number), str(raw)])
+            process.terminate()
+            process.wait(timeout=10)
+            shot = flatten(raw)
+            raw.unlink()
+            if shot.size != MAC_SHOT:
+                raise SystemExit(f"error: {name}-{lang} came out {shot.size}, not {MAC_SHOT}")
+            shot.save(MAC_RAW / f"{name}-{lang}.png")
+            print(f"    {name}-{lang}")
+
+
+def compose_mac() -> None:
+    """The Mac set, per locale: the captures themselves, in order."""
+    for locale, names in MAC_PANELS.items():
+        folder = RELEASE / "mac" / locale
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+        for index, name in enumerate(names, 1):
+            source = MAC_RAW / f"{name}.png"
+            if not source.exists():
+                raise SystemExit(f"error: {source.relative_to(ROOT)} is missing — capture first")
+            shutil.copy2(source, folder / f"{index}-{name.split('-')[0]}.png")
+        print(f"    mac/{locale}: {len(names)} screenshots")
+
+
+def record_mac_tour() -> None:
+    """The Mac preview's take: one window, driven by keys, clicks and links.
+
+    Sanskrit at 2.47, two pages turned with the arrow key, the switch to
+    English, down the page to word by word, the rail, the contents, Progress,
+    and back to the page. Pages are turned with the footer's own chevron
+    rather than the arrow key, which needs the page to hold the keyboard focus.
+
+    `screencapture -v` records the pointer, so after every click it is parked
+    off to the right of the window: it shows only for the instant of a click.
+    """
+    VIDEO.mkdir(parents=True, exist_ok=True)
+    take = VIDEO / "tour-preview-mac.mov"
+    take.unlink(missing_ok=True)
+    process, window = mac_launch(["-forceTextSize", "large", "-showWordByWord"],
+                                 MAC_TAKE, "gita://verse/2/47")
+    _, x, y, width, height = window
+    at = lambda dx, dy: (x + (dx if dx >= 0 else width + dx), y + (dy if dy >= 0 else height + dy))
+    beats = [
+        (3.5, None),
+        (2.2, ("click", at(-50, -34))),            # › 2.48
+        (2.2, ("click", at(-50, -34))),            # › 2.49
+        (3.0, ("click", at(-95, -34))),            # the footer's language switch
+        (3.0, ("scroll", at(width // 2, height // 2), -14)),   # down to word by word
+        (1.2, ("click", at(32, 57))),              # ☰: the rail
+        (3.2, ("click", at(36, 271))),             # Contents
+        (3.4, ("click", at(36, 428))),             # Progress
+        (1.8, ("click", at(-32, 62))),             # close the panel
+    ]
+    park = (x + width + 300, y + height // 2)
+    mac_do("move", *park)
+    length = sum(hold for hold, _ in beats) + 1.0
+    recorder = subprocess.Popen(
+        ["screencapture", "-x", "-v", "-V", f"{length:.0f}",
+         "-R", f"{x},{y},{width},{height}", str(take)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    time.sleep(1.0)                                # the recording's own start-up
+    print(f"  recording {length:.0f}s")
+    for hold, action in beats:
+        if action:
+            kind, *rest = action
+            if kind == "click":
+                mac_do("click", *rest[0])
+            elif kind == "scroll":
+                mac_do("scroll", *rest[0], rest[1])
+            mac_do("move", *park)
+        time.sleep(hold)
+    recorder.wait(timeout=60)
+    process.terminate()
+    if not take.exists():
+        raise SystemExit("error: no recording — is the terminal allowed Screen Recording?\n"
+                         + (recorder.stderr.read().decode()[-1000:] if recorder.stderr else ""))
+
+
+def build_mac_preview() -> None:
+    """The take, scaled to 1920x1080, with the closing card after it."""
+    source = VIDEO / "tour-preview-mac.mov"
+    if not source.exists():
+        raise SystemExit(f"error: {source.relative_to(ROOT)} is missing — record first")
+    # The first second is the recorder starting, before the first beat.
+    start = 1.0
+    probe = run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "csv=p=0", str(source)])
+    footage = float(probe.stdout.strip()) - start
+    card = closing_card(frame=PREVIEW_MAC, name="closing-preview-mac")
+    out = VIDEO / "preview-mac.mp4"
+    result = run([
+        "ffmpeg", "-y",
+        "-ss", f"{start:.2f}", "-t", f"{footage:.2f}", "-i", str(source),
+        "-loop", "1", "-t", f"{CARD_SECONDS}", "-i", str(card),
+        "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+        "-filter_complex",
+        f"[0:v]scale={PREVIEW_MAC[0]}:{PREVIEW_MAC[1]}:flags=lanczos,fps=30,setsar=1,format=yuv420p[tour];"
+        f"[1:v]scale={PREVIEW_MAC[0]}:{PREVIEW_MAC[1]},fps=30,setsar=1,format=yuv420p[card];"
+        "[tour][card]concat=n=2:v=1:a=0[v]",
+        # A silent stereo track: App Store Connect rejects a preview with none.
+        "-map", "[v]", "-map", "2:a",
+        "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p",
+        "-b:v", "12M", "-c:a", "aac", "-b:a", "128k", "-shortest",
+        "-movflags", "+faststart", str(out),
+    ])
+    if result.returncode != 0:
+        raise SystemExit("error: ffmpeg failed\n" + result.stderr[-2000:])
+    total = footage + CARD_SECONDS
+    if not 15 <= total <= 30:
+        raise SystemExit(f"error: the Mac preview is {total:.1f}s; App Store Connect takes 15-30s")
+    (RELEASE / "video").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(out, RELEASE / "video" / out.name)
+    print(f"  {out.relative_to(ROOT)}: {total:.1f}s")
+
+
 # ------------------------------------------------------- the iPhone Duo's preview
 #
 # The Duo through its three postures: closed, half open, open. The simulator
@@ -1292,6 +1571,10 @@ def main() -> None:
                         help="the iPhone Duo's preview: fold it through Device Hub and record")
     parser.add_argument("--release", action="store_true",
                         help="compose this release's iPhone, iPad and Duo sets, English and Hindi")
+    parser.add_argument("--mac", action="store_true",
+                        help="the Mac app's own window, 1440x900, English and Hindi")
+    parser.add_argument("--mac-video", action="store_true",
+                        help="the Mac app preview (1920x1080), recorded from the window")
     parser.add_argument("--ipad-video", action="store_true",
                         help="record the iPad app preview (1200x1600)")
     options = parser.parse_args()
@@ -1311,6 +1594,22 @@ def main() -> None:
                 xcodebuild("-destination", f"id={udid}", "build-for-testing")
             record_duo_tour(udid)
         build_duo_preview()
+        return
+
+    if options.mac or options.mac_video:
+        if not options.compose_only:
+            if not options.skip_build:
+                print("building the Mac app")
+                xcodebuild("-destination", "platform=macOS", "build")
+            if options.mac:
+                capture_mac()
+            else:
+                record_mac_tour()
+        if options.mac:
+            compose_mac()
+            print(f"\nscreenshots -> {(RELEASE / 'mac').relative_to(ROOT)}")
+        else:
+            build_mac_preview()
         return
 
     if options.release:

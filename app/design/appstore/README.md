@@ -20,7 +20,8 @@ ground, the caption and the device frame.
 | Preview video | 886 × 1920, ≤30s | iPhone 16 Pro Max simulator | **built** — `video/preview.mp4` |
 | Header art (iOS 27) | 3840 × 1646, safe 1646 × 661 | `raw/creative/`, rendered by the appstore-creative skill from `creative-v6.json` | **built** — `creative/v6/{en,hi}/final/` |
 | Search results art (iOS 27) | 3840 × 2560, safe 2168 × 1030 | same | **built** — `creative/v6/{en,hi}/final/` |
-| Mac | 2880 × 1800 | the Mac app's own window, composed | **not built** |
+| Mac | 1440 × 900 | the Mac app's own window, as it is on screen | **built** — `release-1.2/mac/{en,hi}/` |
+| Mac preview video | 1920 × 1080, ≤30s | the Mac app's window, recorded | **built** — `video/preview-mac.mp4` |
 
 **Portrait on iPad, not landscape.** The plan was landscape, for the one frame a
 phone cannot show — rail, panel and reader together. The iPhone is locked to
@@ -29,8 +30,9 @@ is what makes it a full-screen iPad app rather than a letterboxed phone one. The
 set is portrait anyway: it is the shape the store shows a tablet in, and the
 side-by-side story is tellable in portrait with the panel over the page.
 
-The Mac canvas cannot be a screen grab: the display here is 2560 × 1080
-ultrawide and App Store Connect wants 16:10. The window is captured and placed.
+The Mac set is real screenshots, not panels: the window itself, at 1440 × 900,
+one of the four sizes App Store Connect takes (1280 × 800, 1440 × 900,
+2560 × 1600, 2880 × 1800). See *Mac* below for why that size.
 
 ---
 
@@ -110,7 +112,8 @@ Connect scales it down to that device's smaller sizes):
 | `release-1.2/iphone/{en,hi}/` | 1206 × 2622 | iPhone 6.3" (the 6.9" and 6.5" rows can use their own sets below) |
 | `release-1.2/ipad/{en,hi}/` | 2064 × 2752 | iPad 13" |
 | `release-1.2/duo/{en,hi}/` | 2007 × 2853 | iPhone Duo, open, upright (its opener is the open Duo on its side, two pages) |
-| `release-1.2/video/` | 886 × 1920, 1200 × 1600 | the previews: iPhone and iPad carried over unchanged, plus `preview-duo.mp4` |
+| `release-1.2/mac/{en,hi}/` | 1440 × 900 | Mac: six real window screenshots each |
+| `release-1.2/video/` | 886 × 1920, 1200 × 1600, 1920 × 1080 | the previews: iPhone and iPad carried over unchanged, plus `preview-duo.mp4` and `preview-mac.mp4` |
 
 `preview-duo.mp4` (886 × 1920, the size App Store Connect takes for the Duo)
 is the Duo through its three postures: closed on the front screen, half open
@@ -188,13 +191,39 @@ The Duo's runtime is a separate download from the ordinary iOS one — build
 `24B91016s` for 27.2 — and an iPhone Duo device cannot be created on the
 plain runtime ("Incompatible device").
 
-## Mac — not built
+## Mac — real screenshots
 
-Five panels planned: reader, contents beside the reader, search, progress, and
-the share card beside the window. The window with rounded corners and a soft
-warm shadow, floating on the brand ramp with the caption above it. Not
-full-bleed: a Mac app is a *window*, and the frame is what says so. Nothing
-captures a Mac window yet — `make_appstore_media.py` drives simulators.
+The window as it is on the screen: title bar, traffic lights, the app's own
+furniture. No ground, no caption, no device frame — on a Mac the window *is*
+the frame, and a screenshot is what a Mac buyer expects to see.
+
+- **1440 × 900, at 1×.** This display is 2560 × 1080 and not Retina; its only
+  2× mode is 1280 × 540 points, too short for any larger size. At 1× a
+  1440 × 900 window is exactly 1440 × 900 pixels, so nothing is scaled. A Retina
+  Mac could take the 2880 × 1800 set the same way.
+- **Corners filled.** `screencapture -o` leaves the rounded corners
+  transparent, and App Store Connect refuses an alpha channel, so each corner
+  takes the colour of its own row.
+- **Six per locale.** English: 2.47 in Sanskrit, 2.47 in English, word by word,
+  2.63, the contents, Progress. Hindi: the same in Devanagari, ending with
+  2.47 in English. Every shot is wholly in one script.
+- **The preview** is the window recorded at 1600 × 900 and scaled to
+  1920 × 1080. A 1080-tall window does not fit under the menu bar above the
+  Dock. It runs Sanskrit 2.47 → 2.49, the switch to English, down to word by
+  word, the contents, Progress, then the closing card.
+
+The XCUITest captures cannot drive the Mac (they tap and swipe), so `--mac`
+launches the built app with the usual launch arguments, reaches a verse with a
+`gita://` link, sizes the window through System Events and shoots it with
+`screencapture -l`. `tools/mac_window.swift`, compiled on demand, finds the
+window number and sends the preview's clicks and scrolls. The terminal needs
+Privacy > Accessibility and Screen Recording.
+
+Capturing it found two real bugs, both fixed: on the Mac every `gita://` link
+opened a new window (`handlesExternalEvents` in `GitaApp`), and a link that
+arrived within 350ms of a width change — every cold launch from a link — was
+scrolled back to the old verse while the header showed the new one
+(`ReaderView`'s resize task now reads the verse after its wait).
 
 ---
 
@@ -206,6 +235,8 @@ captures a Mac window yet — `make_appstore_media.py` drives simulators.
 .venv/bin/python tools/make_appstore_media.py --ipad          # the 13" set
 .venv/bin/python tools/make_appstore_media.py --duo-outer     # Duo, folded first
 .venv/bin/python tools/make_appstore_media.py --duo-inner     # Duo, opened first
+.venv/bin/python tools/make_appstore_media.py --mac           # Mac screenshots, en + hi
+.venv/bin/python tools/make_appstore_media.py --mac-video     # Mac preview, 1920x1080
 .venv/bin/python tools/make_appstore_media.py --compose-only  # redraw panels
 .venv/bin/python tools/make_appstore_media.py --captions-only # redraw the video's captions
 ```
