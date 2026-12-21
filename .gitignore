@@ -164,3 +164,6 @@ app/design/appstore/raw/8-goal.png
 app/design/appstore/creative/*/*/variants/
 app/design/appstore/creative/*/*/review/
 app/design/appstore/video/duo-take/
+
+# App Store Connect API keys never belong in the repository.
+*.p8
