@@ -26,7 +26,33 @@
     "backgrounds": [
       "radial",
       "pastel"
-    ]
+    ],
+    "motif": {
+      "image": "art/chariot-silhouette.png",
+      "boxes": {
+        "search/split": [
+          0.02,
+          0.63,
+          0.445,
+          0.975
+        ],
+        "header/relief": {
+          "box": [
+            0.69,
+            0.18,
+            0.985,
+            0.9
+          ],
+          "flip": true,
+          "align": "centre"
+        }
+      },
+      "align": "centre",
+      "face": "#E39A18",
+      "light": "#FFF6CF",
+      "shade": "#9A4A0E",
+      "strength": 1.0
+    }
   },
   "fonts": {
     "latin": {

@@ -500,6 +500,43 @@ final class ScreenshotUITests: XCTestCase {
         }
     }
 
+    // MARK: - Header and search art, v4: "What would Krishna say?" / "One verse a day"
+
+    /// The search art answers a question, so it shows a search for a feeling —
+    /// anger, क्रोध — and the verses that come back. The header is about the
+    /// habit, so it shows the progress panel with a seeded streak, in dark: the
+    /// search screen is black anyway, and in light the dimmed page behind the
+    /// panel shows as a grey band across the top that reads as a rendering fault
+    /// in a still (as in test4Progress). Full-text results lead and need no embedding
+    /// asset, so these are the same in the simulator as on a device.
+    func testCreativeCapturesV4() throws {
+        #if os(iOS)
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "phone"
+        #else
+        let device = "mac"
+        #endif
+        for (lang, english, query) in [("en", true, "anger"), ("sa", false, "क्रोध")] {
+            var arguments = ["-seedProgress", "-forceTheme", "light", "-openSearch"]
+            if english { arguments.append("-startInEnglish") }
+            var app = launch(arguments)
+            let field = app.textFields["searchField"]
+            XCTAssertTrue(field.waitForExistence(timeout: 15))
+            field.tap()
+            field.typeText(query + "\n")
+            Thread.sleep(forTimeInterval: 2.5)
+            app.scrollViews.firstMatch.swipeDown()     // puts the keyboard away (see test3Search)
+            try captureCreative("\(device)-search-\(lang)")
+            app.terminate()
+
+            arguments = ["-seedProgress", "-forceTheme", "dark", "-openProgressPanel"]
+            if english { arguments.append("-startInEnglish") }
+            app = launch(arguments)
+            XCTAssertTrue(app.buttons["progress-chapter-1"].waitForExistence(timeout: 15))
+            try captureCreative("\(device)-progress-\(lang)")
+            app.terminate()
+        }
+    }
+
     /// 2.47 with translation and meaning switched off, the rail closed.
     private func openWordsVerse(english: Bool, large: Bool) -> XCUIApplication {
         var arguments = ["-seedProgress", "-showWordByWord"]
