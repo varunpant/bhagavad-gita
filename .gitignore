@@ -160,3 +160,6 @@ app/design/appstore/.build/
 # Design checks written by the UI harness — diagnostics, not deliverables.
 app/design/appstore/raw/check-*.png
 app/design/appstore/raw/8-goal.png
+# Regenerable review output of the appstore-creative skill: only final/ is kept.
+app/design/appstore/creative/v3/*/variants/
+app/design/appstore/creative/v3/*/review/

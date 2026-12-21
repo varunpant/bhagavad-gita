@@ -466,6 +466,64 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(contents.buttons["chapter-1"].waitForExistence(timeout: 15))
         try captureCreative("iphone-contents-sa")
     }
+
+    // MARK: - Header and search art, v3 (the appstore-creative skill)
+
+    /// One idea, in both store languages: 2.47 with every word explained, at the
+    /// largest text size, so it reads when the art is shrunk to a search card.
+    /// Translation and meaning are turned off (a real reader setting) so the
+    /// shloka and its words fill the screen.
+    ///
+    /// Per language, on a phone: `words` with the rail closed. The rail slides
+    /// the page 72pt, which cuts the shloka's long lines, and the page is too
+    /// short to scroll the shloka away, so a phone shot with the rail open would
+    /// show a misquoted verse. On an iPad: `words` with the rail open, where the
+    /// column is narrow enough that nothing is cut. `-seedProgress` has the
+    /// first badge already earned, so no "First Step" toast lands on the page.
+    func testCreativeCapturesV3() throws {
+        #if os(iOS)
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        let pad = false
+        #endif
+        for (lang, english) in [("en", true), ("sa", false)] {
+            if pad {
+                let app = openWordsVerse(english: english, large: true)
+                app.buttons["menuButton"].tap()
+                try captureCreative("ipad-words-\(lang)")
+                app.terminate()
+                continue
+            }
+            let app = openWordsVerse(english: english, large: true)
+            try captureCreative("phone-words-\(lang)")
+            app.terminate()
+        }
+    }
+
+    /// 2.47 with translation and meaning switched off, the rail closed.
+    private func openWordsVerse(english: Bool, large: Bool) -> XCUIApplication {
+        var arguments = ["-seedProgress", "-showWordByWord"]
+        if large { arguments += ["-forceTextSize", "extraLarge"] }
+        if english { arguments.append("-startInEnglish") }
+        let app = launch(arguments)
+        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
+        app.buttons["menuButton"].tap()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+        app.buttons["Settings"].tap()
+        setSwitch("toggleTranslation", in: app)
+        setSwitch("toggleMeaning", in: app)
+        app.buttons["Close settings"].tap()
+        XCTAssertTrue(app.buttons["Contents"].waitForExistence(timeout: 5))
+        app.buttons["Contents"].tap()
+        let row = app.buttons["chapter-2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let target = app.buttons["Verse 2.47"]
+        for _ in 0 ..< 8 where !target.isHittable { app.swipeUp() }
+        target.tap()
+        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 5))
+        return app
+    }
 }
 
 /// When each beat of the tour began, in seconds from the app taking the screen.
