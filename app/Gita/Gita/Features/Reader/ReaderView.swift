@@ -286,12 +286,16 @@ struct ReaderView: View {
             // older one: dragging a Mac window's edge changes it every frame,
             // and a `Task` per change queued a scroll per frame.
             .task(id: pageGeometry.size.width) {
-                guard let verse = currentVerseID else { return }
                 // After the rotation's own animation, which resizes the pages
                 // over a third of a second and leaves the offset wherever it
                 // was in the middle of that.
                 try? await Task.sleep(for: .milliseconds(350))
-                guard !Task.isCancelled else { return }
+                // The verse is read after the wait, not before it. Read before,
+                // a link that landed inside those 350ms was undone: the header
+                // took the linked verse and the pager was scrolled back to the
+                // old one. That is every cold launch from a widget or a shared
+                // link, because the first layout changes the width too.
+                guard !Task.isCancelled, let verse = currentVerseID else { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {

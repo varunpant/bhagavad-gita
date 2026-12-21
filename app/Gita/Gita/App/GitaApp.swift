@@ -37,6 +37,13 @@ struct GitaApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // A `gita://` link goes to the window already open. Without
+                // this, on the Mac, SwiftUI opened a new window per link — a
+                // shared verse added a window each time it was clicked, and the
+                // new one was built on the saved verse and then left there,
+                // because the link arrived before its pager had laid out.
+                // iOS has one scene and ignores it.
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 .environment(library)
                 .environment(settings)
                 .environment(semanticIndex)
