@@ -537,6 +537,61 @@ final class ScreenshotUITests: XCTestCase {
         }
     }
 
+    // MARK: - Header and search art, v5: the reader's own pages only
+
+    /// Every device in the art shows a page of the reader, light: a black
+    /// search list or a dark panel on saffron reads as a different, darker app.
+    /// The search art's answer to "What would Krishna say?" is 2.63, "from
+    /// anger arises delusion", which tops a search for anger: shloka and
+    /// translation, its words on the iPad. The header's "One verse a day" uses
+    /// v3's 2.47 word by word (the welcome's quote is the Rig Veda's, not a
+    /// verse of the Gita, so it cannot stand for the day's verse).
+    func testCreativeCapturesV5() throws {
+        #if os(iOS)
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        let pad = false
+        #endif
+        let device = pad ? "ipad" : "phone"
+        for (lang, english) in [("en", true), ("sa", false)] {
+            let app = openVerse(2, 63, english: english, translation: true, meaning: false, words: pad)
+            try captureCreative("\(device)-answer-\(lang)")
+            app.terminate()
+        }
+    }
+
+    /// A verse in the light theme at the largest text size, with the chosen
+    /// blocks on; the rail closed.
+    private func openVerse(_ chapter: Int, _ verse: Int, english: Bool,
+                           translation: Bool, meaning: Bool, words: Bool) -> XCUIApplication {
+        var arguments = ["-seedProgress", "-forceTheme", "light", "-forceTextSize", "extraLarge"]
+        if words { arguments.append("-showWordByWord") }
+        if english { arguments.append("-startInEnglish") }
+        let app = launch(arguments)
+        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 15))
+        if !translation || !meaning {
+            app.buttons["menuButton"].tap()
+            XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
+            app.buttons["Settings"].tap()
+            if !translation { setSwitch("toggleTranslation", in: app) }
+            if !meaning { setSwitch("toggleMeaning", in: app) }
+            app.buttons["Close settings"].tap()
+        } else {
+            app.buttons["menuButton"].tap()
+        }
+        XCTAssertTrue(app.buttons["Contents"].waitForExistence(timeout: 5))
+        app.buttons["Contents"].tap()
+        let row = app.buttons["chapter-\(chapter)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let target = app.buttons["Verse \(chapter).\(verse)"]
+        for _ in 0 ..< 14 where !target.isHittable { app.swipeUp() }
+        target.tap()
+        XCTAssertTrue(app.staticTexts["verseReference"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1.5)
+        return app
+    }
+
     /// 2.47 with translation and meaning switched off, the rail closed.
     private func openWordsVerse(english: Bool, large: Bool) -> XCUIApplication {
         var arguments = ["-seedProgress", "-showWordByWord"]
