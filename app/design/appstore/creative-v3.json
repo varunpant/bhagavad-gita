@@ -107,7 +107,7 @@
   "final": {
     "*": {
       "header": "flank/radial",
-      "search": "trio/radial"
+      "search": "split/radial"
     }
   }
 }
