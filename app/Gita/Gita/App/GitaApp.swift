@@ -32,8 +32,6 @@ struct GitaApp: App {
     /// written by `ReadingTrackerModifier`, drawn by the header's meter.
     @State private var dwell = ReadingDwell()
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -51,12 +49,7 @@ struct GitaApp: App {
                 .environment(bookmarks)
                 .environment(progress)
                 .environment(dwell)
-                .environment(\.theme, settings.theme.resolve(for: colorScheme))
-                // Without this the app's own colours follow the chosen theme but
-                // every system control — Form rows, pickers, toggles, the sheet
-                // background — stays on the device appearance, so picking Dark
-                // left half the UI light.
-                .preferredColorScheme(settings.theme.resolve(for: colorScheme).colorScheme)
+                .modifier(ThemedModifier(preference: settings.theme))
         }
         #if os(macOS)
         // ⌘= and ⌘− step the reading size, as in every reader on the Mac —
@@ -87,5 +80,26 @@ struct GitaApp: App {
         // their desk and leave it open.
         .defaultSize(width: 1100, height: 860)
         #endif
+    }
+}
+
+/// Resolves the reader's choice into a palette, once, for everything below.
+///
+/// A view modifier because the device's appearance has to be read inside a view:
+/// read on the `App`, it kept its launch value, and turning the phone dark drew
+/// white text on a page that had stayed white.
+private struct ThemedModifier: ViewModifier {
+    let preference: ThemePreference
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.theme, preference.resolve(for: colorScheme))
+            // Without this the app's own colours follow the chosen theme but
+            // every system control — Form rows, pickers, toggles, the sheet
+            // background — stays on the device appearance, so picking Dark
+            // left half the UI light. System pins nothing, so it keeps
+            // following the device.
+            .preferredColorScheme(preference.pinnedColorScheme)
     }
 }

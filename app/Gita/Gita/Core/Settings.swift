@@ -24,6 +24,18 @@ enum ThemePreference: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The appearance the window is held to, or nil to leave it to the device.
+    ///
+    /// Always nil for System. Pinned to what it had just read, the app read its
+    /// own pin from then on, and never saw the device change.
+    var pinnedColorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light, .sepia: .light
+        case .dark: .dark
+        }
+    }
+
     func resolve(for colorScheme: ColorScheme) -> Theme {
         switch self {
         case .system: Theme.resolved(for: colorScheme)
