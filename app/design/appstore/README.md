@@ -12,16 +12,15 @@ ground, the caption and the device frame.
 
 | Set | Canvas | Shot on | State |
 | --- | --- | --- | --- |
-| iPhone 6.9" | 1290 × 2796 | iPhone 18 Pro Max simulator | **built** — `iphone-6.9/` |
-| iPhone 6.5" | 1284 × 2778 | composed from the same captures | **built** — `iphone-6.5/` |
-| iPad 13" | 2064 × 2752 portrait | iPad Pro 13-inch (M5) simulator | **built** — `ipad-13/` |
-| iPhone Duo, closed | 1398 × 2034 | iPhone Duo simulator, folded | **built** — `duo-outer/` |
-| iPhone Duo, open | 2853 × 2007 landscape | iPhone Duo simulator, open | **built** — `duo-inner/` |
-| Preview video | 886 × 1920, ≤30s | iPhone 16 Pro Max simulator | **built** — `video/preview.mp4` |
-| Header art (iOS 27) | 3840 × 1646, safe 1646 × 661 | `raw/creative/`, rendered by the appstore-creative skill from `creative-v6.json` | **built** — `creative/v6/{en,hi}/final/` |
-| Search results art (iOS 27) | 3840 × 2560, safe 2168 × 1030 | same | **built** — `creative/v6/{en,hi}/final/` |
-| Mac | 1440 × 900 | the Mac app's own window, as it is on screen | **built** — `release-1.2/mac/{en,hi}/` |
-| Mac preview video | 1920 × 1080, ≤30s | the Mac app's window, recorded | **built** — `video/preview-mac.mp4` |
+| iPhone 6.3" | 1206 × 2622 | iPhone simulator (`release-1.2/`) | **active** — `release-1.2/iphone/{en,hi}/` |
+| iPad 13" | 2064 × 2752 portrait | iPad Pro 13-inch simulator | **active** — `release-1.2/ipad/{en,hi}/` |
+| iPhone Duo, open | 2007 × 2853 portrait | iPhone Duo simulator | **active** — `release-1.2/duo/{en,hi}/` |
+| Mac | 1440 × 900 | the Mac app's own window | **active** — `release-1.2/mac/{en,hi}/` |
+| Preview videos | 886×1920, 1200×1600, 1920×1080 | iPhone, Duo, iPad & Mac | **active** — `release-1.2/video/` |
+| Header art (v7) | 3840 × 1646, safe 1646 × 661 | `raw/release/` + embossed gold ratha (`art/chariot-silhouette.png`), rendered by `creative/v7/render_v7.mjs` | **active** — `creative/v7/{en,hi}/Gita_header_3840x1646.png` |
+| Search results art (v7) | 3840 × 2560, safe 2168 × 1030 | same | **active** — `creative/v7/{en,hi}/Gita_search_3840x2560.png` |
+| In-App Events & Web Hero (v7) | 1920×1080, 1080×1920, 2400×1260 | same | **active** — `creative/v7/{en,hi}/` |
+| Archived legacy sets | 6.9", 6.5", older iPad/Duo, v6 creative, raw video takes | superseded by `release-1.2/` & `creative/v7/` | **archived** — `old/` |
 
 **Portrait on iPad, not landscape.** The plan was landscape, for the one frame a
 phone cannot show — rail, panel and reader together. The iPhone is locked to
