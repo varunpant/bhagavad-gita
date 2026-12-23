@@ -26,8 +26,8 @@ struct DrawerContainer<Content: View>: View {
     private var railInset: CGFloat { drawer.usesSystemControls ? 0 : railWidth }
     private let railWidth: CGFloat = 72
 
-    /// A rail row where the full column fits.
-    private let railRowHeight: CGFloat = 52
+    /// A rail row where the full column fits (matches RigVeda's airy rhythm).
+    private let railRowHeight: CGFloat = 60
     /// A rail row on a short screen — an open Duo or a phone on its side —
     /// where the full column is taller than the screen. The touch floor
     /// exactly. These used to shrink to 38pt, under Apple's 44.
@@ -73,24 +73,21 @@ struct DrawerContainer<Content: View>: View {
             // the rail opened. Nothing is gained by it: a white page on a white
             // background has no corner to see.
             content
-                .disabled(drawer.isOpen)
+                .disabled(drawer.isCoveringReader)
                 // Ordered before the offset on purpose. `offset` moves a view
                 // without changing its layout bounds, so an overlay added after
                 // it still covers the original full-screen frame — including the
                 // rail, whose taps it then swallowed. Applied first, the dismiss
                 // layer travels with the page and leaves the rail alone.
                 .overlay {
-                    if drawer.panel != nil {
-                        // A panel is open: the page is behind it, dimmed, and
-                        // takes no touches at all — not even one to close.
-                        // Closing is the panel's own ✕ or its rail button.
-                        // Where the panel covers the page this is unseen; beside
-                        // two pages it is what says the page is behind.
-                        // Not on the Duo's front screen, where the panel
-                        // covers the whole page and the scrim would only
-                        // show as a grey band behind the system's controls.
+                    if drawer.panel != nil, leftPageWidth != nil || drawer.usesSystemControls {
+                        // The page is behind the panel and takes no touches — not
+                        // even one to close (that is the panel's own ✕). Dimmed
+                        // only beside two pages (`leftPageWidth != nil`); on a
+                        // single-page screen the panel covers the page and a scrim
+                        // here would show as a grey band across the status bar.
                         theme.scrim
-                            .opacity(drawer.usesSystemControls ? 0 : 1)
+                            .opacity(leftPageWidth == nil ? 0 : 1)
                             .ignoresSafeArea()
                             .contentShape(.rect)
                             .onTapGesture {}
@@ -104,11 +101,11 @@ struct DrawerContainer<Content: View>: View {
                             .accessibilityAddTraits(.isButton)
                     }
                 }
-                .offset(x: drawer.isOpen && leftPageWidth == nil ? railInset : 0)
                 // No drop shadow: cast around the whole page it smudged grey
                 // onto the background above and below the rounded corners. The
                 // separation the rail needs is only along the page's left edge,
-                // so that is the only place anything is drawn.
+                // so that is the only place anything is drawn — ordered before
+                // the offset so it travels with that edge.
                 .overlay(alignment: .leading) {
                     if drawer.isOpen, leftPageWidth == nil {
                         LinearGradient(
@@ -119,6 +116,7 @@ struct DrawerContainer<Content: View>: View {
                         .allowsHitTesting(false)
                     }
                 }
+                .offset(x: drawer.isOpen && leftPageWidth == nil ? railInset : 0)
 
             // One column, to the right of the rail, clipped to itself.
             //
@@ -158,12 +156,20 @@ struct DrawerContainer<Content: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Paint the panel's reading ground cleanly up behind the top status
+            // bar too, so neither a dimmed two-page scrim nor bare chrome shows
+            // as a grey strip above PanelHeader.
+            .background {
+                if drawer.panel != nil {
+                    theme.background.ignoresSafeArea(edges: .top)
+                }
+            }
             .clipped()
             // On an open Duo the panel ends at the crease.
             .frame(maxWidth: leftPageWidth.map { max($0 - railInset, 0) } ?? .infinity)
             .padding(.leading, railInset)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .ignoresSafeArea(edges: .bottom)
+            .ignoresSafeArea(edges: drawer.usesSystemControls ? .bottom : [.bottom, .trailing])
             .allowsHitTesting(drawer.panel != nil)
             .zIndex(1)
 
@@ -221,6 +227,20 @@ struct DrawerContainer<Content: View>: View {
     private func railColumn(row: CGFloat) -> some View {
         let compact = row < railRowHeight
         return VStack(spacing: 0) {
+            // The way out, level with the menu icon it replaced (matching RigVeda).
+            Button { drawer.close() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .frame(width: railWidth)
+            .padding(.top, 4)
+            .accessibilityIdentifier("railClose")
+            .accessibilityLabel("Close menu")
+
             Spacer()
 
             panelButton(.contents, row: row)
@@ -275,7 +295,7 @@ struct DrawerContainer<Content: View>: View {
             Rectangle()
                 .fill(.white.opacity(0.28))
                 .frame(width: 22, height: 1)
-                .padding(.vertical, compact ? 4 : 6)
+                .padding(.vertical, compact ? 6 : 14)
 
             // The mark closes the rail: the bottom of the rail is where a thumb
             // rests, and it needs something to do.
@@ -288,7 +308,7 @@ struct DrawerContainer<Content: View>: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close menu")
-            .padding(.bottom, compact ? 4 : 12)
+            .padding(.bottom, compact ? 4 : 22)
         }
         .frame(width: railWidth)
     }
