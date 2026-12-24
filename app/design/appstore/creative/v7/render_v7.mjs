@@ -243,9 +243,9 @@ function renderSearchHtml({ lang, pillText, title, tagline, leftShot, duoShot, m
   const chariotUrl = F(CHARIOT_PATH);
   const isHi = lang === "hi";
   const h1Font = isHi ? `"DevaApp", "Halant", serif` : `"Halant", Georgia, serif`;
-  const h1Size = isHi ? "234px" : "248px";
+  const h1Size = isHi ? "312px" : "332px";
   const tagFont = isHi ? `"DevaApp", sans-serif` : `"Halant", Georgia, serif`;
-  const tagSize = isHi ? "82px" : "92px";
+  const tagSize = isHi ? "100px" : "118px";
 
   const rowsHtml = rows
     .map(([k, v]) => `<div class="wc-row"><strong>${k}</strong><span>${v}</span></div>`)
@@ -256,52 +256,54 @@ function renderSearchHtml({ lang, pillText, title, tagline, leftShot, duoShot, m
     body {
       width: 3840px; height: 2560px; position: relative;
       background:
-        radial-gradient(65% 75% at 50% 30%, rgba(255, 246, 178, 0.56) 0%, rgba(255, 214, 82, 0) 66%),
+        radial-gradient(65% 75% at 50% 28%, rgba(255, 246, 178, 0.58) 0%, rgba(255, 214, 82, 0) 66%),
         radial-gradient(65% 70% at 86% 88%, rgba(196, 38, 12, 0.44) 0%, transparent 64%),
         linear-gradient(150deg, #FFD859 0%, #FFA31E 42%, #F26516 74%, #D43412 100%);
     }
     .halo {
       position: absolute; border-radius: 50%;
       border: 3px solid rgba(255, 246, 200, 0.22);
-      left: 50%; top: 44%; transform: translate(-50%, -50%);
+      left: 50%; top: 40%; transform: translate(-50%, -50%);
     }
     .h1 { width: 1960px; height: 1960px; }
     .h2 { width: 2740px; height: 2740px; opacity: 0.65; }
 
-    ${rathaCss(chariotUrl, { opacity: 0.36, shadowOpacity: 0.22, pos: "center" })}
+    /* Embossed gold Kurukshetra ratha softly glowing behind the top headline */
+    ${rathaCss(chariotUrl, { opacity: 0.24, shadowOpacity: 0.16, pos: "center" })}
     .ratha {
-      left: 50%; top: 132px; transform: translateX(-50%);
-      width: 1020px; height: 530px; z-index: 2;
+      left: 50%; top: 140px; transform: translateX(-50%);
+      width: 1460px; height: 758px; z-index: 2;
     }
 
+    /* Bold Top Headline tuned for Apple's live full-frame 3:2 Search Card */
     .headline {
-      position: absolute; left: 50%; top: 690px; transform: translateX(-50%);
-      width: 2140px; text-align: center; z-index: 6;
+      position: absolute; left: 50%; top: 132px; transform: translateX(-50%);
+      width: 3200px; text-align: center; z-index: 6;
       display: flex; flex-direction: column; align-items: center;
     }
     .pill {
-      display: inline-flex; align-items: center; gap: 18px;
-      background: rgba(102, 24, 6, 0.22);
-      border: 2px solid rgba(255, 240, 176, 0.58);
-      padding: 14px 36px; border-radius: 999px; margin-bottom: 22px;
+      display: inline-flex; align-items: center; gap: 20px;
+      background: rgba(102, 24, 6, 0.24);
+      border: 2.5px solid rgba(255, 240, 176, 0.62);
+      padding: 16px 42px; border-radius: 999px; margin-bottom: 24px;
     }
-    .pill img { width: 48px; height: 48px; border-radius: 12px; }
+    .pill img { width: 54px; height: 54px; border-radius: 14px; }
     .pill span {
-      font-family: "InterApp", "DevaApp", sans-serif; font-size: 32px; font-weight: 700;
+      font-family: "InterApp", "DevaApp", sans-serif; font-size: 38px; font-weight: 700;
       letter-spacing: ${isHi ? "0.08em" : "0.14em"}; color: #FFF5CE;
     }
     h1 {
       font-family: ${h1Font};
-      font-size: ${h1Size}; font-weight: ${isHi ? 700 : 600}; line-height: ${isHi ? 1.06 : 0.92};
+      font-size: ${h1Size}; font-weight: ${isHi ? 700 : 600}; line-height: ${isHi ? 1.04 : 0.88};
       letter-spacing: ${isHi ? "0" : "-0.02em"}; color: #FFFDF8;
-      text-shadow: 0 8px 34px rgba(108, 26, 6, 0.36);
+      text-shadow: 0 10px 38px rgba(108, 26, 6, 0.40);
       white-space: nowrap;
     }
     .tagline {
       font-family: ${tagFont};
-      font-size: ${tagSize}; font-weight: 600; line-height: 1.1;
-      color: #FFF3B0; margin-top: ${isHi ? "12px" : "10px"};
-      text-shadow: 0 4px 22px rgba(108, 26, 6, 0.30);
+      font-size: ${tagSize}; font-weight: 600; line-height: 1.08;
+      color: #FFF4B8; margin-top: ${isHi ? "14px" : "12px"};
+      text-shadow: 0 6px 26px rgba(108, 26, 6, 0.34);
     }
 
     .device {
@@ -313,28 +315,28 @@ function renderSearchHtml({ lang, pillText, title, tagline, leftShot, duoShot, m
     .device img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
     .iphone-left {
-      left: 72px; top: 286px; width: 740px; height: 1588px;
+      left: 72px; top: 820px; width: 740px; height: 1588px;
       border-radius: 94px; padding: 22px;
       z-index: 3; transform: rotate(3.2deg);
     }
     .iphone-left img { border-radius: 74px; }
 
     .duo-mid {
-      left: 940px; top: 1270px; width: 1030px; height: 1460px;
+      left: 930px; top: 960px; width: 1040px; height: 1474px;
       border-radius: 62px; padding: 22px;
-      z-index: 4; transform: rotate(-1.6deg);
+      z-index: 4; transform: rotate(-1.5deg);
     }
     .duo-mid img { border-radius: 42px; }
 
     .iphone-mid-right {
-      left: 1920px; top: 1320px; width: 900px; height: 1928px;
+      left: 1920px; top: 1010px; width: 910px; height: 1950px;
       border-radius: 108px; padding: 25px;
       z-index: 5; transform: rotate(1.8deg);
     }
     .iphone-mid-right img { border-radius: 84px; }
 
     .iphone-far-right {
-      right: 72px; top: 286px; width: 740px; height: 1588px;
+      right: 72px; top: 820px; width: 740px; height: 1588px;
       border-radius: 94px; padding: 22px;
       z-index: 3; transform: rotate(-3.2deg);
     }
@@ -372,10 +374,6 @@ function renderSearchHtml({ lang, pillText, title, tagline, leftShot, duoShot, m
     <div class="device duo-mid"><img src="${F(duoShot)}"></div>
     <div class="device iphone-mid-right"><img src="${F(midRightShot)}"></div>
     <div class="device iphone-far-right"><img src="${F(farRightShot)}"></div>
-    <div class="word-card">
-      <div class="wc-head">${cardHead}</div>
-      ${rowsHtml}
-    </div>
   </body></html>`;
 }
 
