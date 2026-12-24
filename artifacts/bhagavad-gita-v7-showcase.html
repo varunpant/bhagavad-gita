@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bhagavad Gita — Release 1.2 &amp; Creative v7 Showcase</title>
+  <style>
+    :root {
+      --bg: #FAF3E6;
+      --card: #FFFDF8;
+      --ink: #3A1504;
+      --soft: #6E4A34;
+      --accent: #D44714;
+      --gold: #F2C97D;
+      --border: rgba(58, 21, 4, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
+      background: linear-gradient(180deg, #FFF9EE 0%, #F5E5C8 100%);
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 36px 28px 80px;
+    }
+    .wrap { max-width: 1480px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 20px; padding: 28px 34px; border-radius: 28px;
+      background: linear-gradient(128deg, #FFD859 0%, #FFA31E 44%, #F26516 76%, #D43412 100%);
+      color: #FFFDF8; box-shadow: 0 24px 60px rgba(108, 26, 6, 0.24);
+      margin-bottom: 36px;
+    }
+    .brand { display: flex; align-items: center; gap: 18px; }
+    .brand img {
+      width: 72px; height: 72px; border-radius: 18px;
+      border: 3px solid #FFF2B2; box-shadow: 0 10px 26px rgba(96, 20, 4, 0.32);
+    }
+    .brand h1 { font-family: Georgia, serif; font-size: 34px; font-weight: 700; line-height: 1.05; }
+    .brand p { font-size: 14px; letter-spacing: 0.12em; color: #FFF3B8; margin-top: 4px; font-weight: 600; }
+    .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+    .chip {
+      font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 999px;
+      background: rgba(88, 20, 4, 0.24); border: 1px solid rgba(255, 242, 178, 0.5);
+      color: #FFF9DE;
+    }
+
+    section { margin-bottom: 48px; }
+    .sec-head {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+      gap: 12px; margin-bottom: 18px; border-bottom: 1px solid var(--border); padding-bottom: 10px;
+    }
+    .sec-head h2 { font-family: Georgia, serif; font-size: 26px; color: var(--ink); }
+    .sec-head span { font-size: 13px; color: var(--soft); font-weight: 500; }
+
+    /* Tabs */
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+    .tab {
+      border: 1px solid var(--border); background: var(--card); color: var(--ink);
+      padding: 9px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: all 0.16s ease;
+    }
+    .tab:hover { border-color: var(--accent); }
+    .tab.active {
+      background: linear-gradient(135deg, #F58318, #D43412);
+      color: #FFFDF8; border-color: transparent;
+      box-shadow: 0 8px 20px rgba(212, 52, 18, 0.28);
+    }
+
+    /* App Store horizontal strip */
+    .strip {
+      display: flex; gap: 16px; overflow-x: auto; padding: 8px 4px 18px;
+      scroll-snap-type: x proximity;
+    }
+    .shot-card {
+      flex: 0 0 auto; background: var(--card); border: 1px solid var(--border);
+      border-radius: 20px; padding: 10px; box-shadow: 0 12px 30px rgba(58, 21, 4, 0.10);
+      scroll-snap-align: start; cursor: zoom-in; transition: transform 0.18s ease;
+    }
+    .shot-card:hover { transform: translateY(-4px); }
+    .shot-card img { display: block; height: 470px; width: auto; border-radius: 13px; }
+    .shot-card.wide-shot img { height: 420px; }
+    .shot-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 8px; padding: 0 4px; font-size: 12px; color: var(--soft); font-weight: 600;
+    }
+    .shot-meta b { color: var(--accent); }
+
+    /* Banners grid */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 22px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 22px; }
+    .media-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 22px;
+      padding: 14px; box-shadow: 0 14px 36px rgba(58, 21, 4, 0.10);
+    }
+    .media-card img {
+      width: 100%; height: auto; display: block; border-radius: 14px; cursor: zoom-in;
+      border: 1px solid rgba(58,21,4,0.06);
+    }
+    .media-card video {
+      width: 100%; max-height: 540px; display: block; border-radius: 14px; background: #140A05;
+    }
+    .media-title {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-top: 12px; padding: 0 4px;
+    }
+    .media-title h3 { font-size: 15px; font-weight: 700; color: var(--ink); }
+    .media-title span {
+      font-size: 12px; font-weight: 600; color: var(--accent);
+      background: rgba(212, 71, 20, 0.10); padding: 4px 10px; border-radius: 999px;
+    }
+
+    /* Lightbox */
+    .lb {
+      position: fixed; inset: 0; background: rgba(18, 8, 4, 0.90);
+      display: none; align-items: center; justify-content: center;
+      z-index: 999; padding: 28px; cursor: zoom-out;
+    }
+    .lb.open { display: flex; }
+    .lb img { max-width: 96vw; max-height: 92vh; border-radius: 14px; box-shadow: 0 30px 90px rgba(0,0,0,0.6); }
+    .panel-hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="../app/design/logo/logo-1024.png" alt="Bhagavad Gita icon" />
+        <div>
+          <h1>Bhagavad Gita — Release 1.2 &amp; Creative v7</h1>
+          <p>FIXED DRAWER · EMBOSSED GOLD RATHA · 701 IAST VERSES · APP STORE READY</p>
+        </div>
+      </div>
+      <div class="chips">
+        <span class="chip">Zero Gray Top Scrim</span>
+        <span class="chip">RigVeda-Style Rail ✕</span>
+        <span class="chip">All 10 IAST Verses Fixed</span>
+        <span class="chip">Opaque 8-bit RGB PNGs</span>
+      </div>
+    </header>
+
+    <!-- 1. APP STORE SCREENSHOTS SIDE-BY-SIDE -->
+    <section>
+      <div class="sec-head">
+        <h2>App Store Screenshots — Side-by-Side Carousel</h2>
+        <span>Click any slide to inspect full-resolution · Notice Slides 6, 8 &amp; 9 with the fixed drawer</span>
+      </div>
+      <div class="tabs" id="shotTabs">
+        <button class="tab active" data-target="iphone-en">iPhone 6.3" · English (10)</button>
+        <button class="tab" data-target="iphone-hi">iPhone 6.3" · Hindi (10)</button>
+        <button class="tab" data-target="duo-en">iPhone Duo · English (10)</button>
+        <button class="tab" data-target="ipad-en">iPad 13" · English (10)</button>
+        <button class="tab" data-target="raw-fixed">Fresh Raw Menu Screens (Fixed)</button>
+      </div>
+
+      <div id="iphone-en" class="strip"></div>
+      <div id="iphone-hi" class="strip panel-hidden"></div>
+      <div id="duo-en" class="strip panel-hidden"></div>
+      <div id="ipad-en" class="strip panel-hidden"></div>
+      <div id="raw-fixed" class="strip panel-hidden"></div>
+    </section>
+
+    <!-- 2. V7 HEADERS & SEARCH BANNERS -->
+    <section>
+      <div class="sec-head">
+        <h2>Creative v7 — App Store Headers &amp; Search Results Banners</h2>
+        <span>Exact Apple specs (3840 × 1646 &amp; 3840 × 2560) · Embossed Gold Ratha · Zero Clipping</span>
+      </div>
+      <div class="grid-2">
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/en/Gita_header_3840x1646.png" alt="EN Header" />
+          <div class="media-title"><h3>Product Page Header (English)</h3><span>3840 × 1646 · RGB</span></div>
+        </div>
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/hi/Gita_header_3840x1646.png" alt="HI Header" />
+          <div class="media-title"><h3>Product Page Header (Hindi)</h3><span>3840 × 1646 · RGB</span></div>
+        </div>
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/en/Gita_search_3840x2560.png" alt="EN Search Banner" />
+          <div class="media-title"><h3>Search Results Banner (English)</h3><span>3840 × 2560 · RGB</span></div>
+        </div>
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/hi/Gita_search_3840x2560.png" alt="HI Search Banner" />
+          <div class="media-title"><h3>Search Results Banner (Hindi)</h3><span>3840 × 2560 · RGB</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. V7 AI PROMO VIDEOS -->
+    <section>
+      <div class="sec-head">
+        <h2>Creative v7 — AI Marketing Promo Videos (English)</h2>
+        <span>Gemini TTS (Sulafat) + Sidechain-Ducked Music + Fixed Menu-Open Frames</span>
+      </div>
+      <div class="grid-2">
+        <div class="media-card">
+          <video controls preload="metadata" src="../app/design/appstore/creative/v7/video/gita-promo-vertical.mp4"></video>
+          <div class="media-title"><h3>Vertical Promo — Reels / Shorts / TikTok</h3><span>1080 × 1920 · 64.6s</span></div>
+        </div>
+        <div class="media-card">
+          <video controls preload="metadata" src="../app/design/appstore/creative/v7/video/gita-promo-wide.mp4"></video>
+          <div class="media-title"><h3>Wide Promo — YouTube / Web / Launch</h3><span>1920 × 1080 · 64.6s</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. IN-APP EVENTS & WEB HERO -->
+    <section>
+      <div class="sec-head">
+        <h2>Creative v7 — In-App Events, Web Hero &amp; Live Search QA</h2>
+        <span>1920 × 1080 · 1080 × 1920 · 2400 × 1260 · Light &amp; Dark Search Scale</span>
+      </div>
+      <div class="grid-3">
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/en/Gita_in_app_event_card_1920x1080.png" alt="In-App Event Card EN" />
+          <div class="media-title"><h3>In-App Event Card (EN)</h3><span>1920 × 1080</span></div>
+        </div>
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/en/Gita_web_social_header_2400x1260.png" alt="Web Social Hero" />
+          <div class="media-title"><h3>Web &amp; Social Launch Hero</h3><span>2400 × 1260</span></div>
+        </div>
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/en/Gita_search_triptych_preview_1920x1200.png" alt="Search QA" />
+          <div class="media-title"><h3>App Store Search Live Scale QA</h3><span>1920 × 1200</span></div>
+        </div>
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/en/Gita_in_app_event_detail_1080x1920.png" alt="Event Detail EN" />
+          <div class="media-title"><h3>In-App Event Details (EN)</h3><span>1080 × 1920</span></div>
+        </div>
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/hi/Gita_in_app_event_card_1920x1080.png" alt="Event Card HI" />
+          <div class="media-title"><h3>In-App Event Card (HI)</h3><span>1920 × 1080</span></div>
+        </div>
+        <div class="media-card">
+          <img src="../app/design/appstore/creative/v7/hi/Gita_in_app_event_detail_1080x1920.png" alt="Event Detail HI" />
+          <div class="media-title"><h3>In-App Event Details (HI)</h3><span>1080 × 1920</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="lb" id="lb"><img id="lbImg" src="" alt="Preview" /></div>
+
+  <script>
+    const SLIDES_IPHONE = [
+      ["0-landing.png", "Slot 1 · Landing"],
+      ["1-sanskrit.png", "Slot 2 · Sanskrit"],
+      ["2-switch.png", "Slot 3 · Script Switch"],
+      ["3-words.png", "Slot 4 · Word by Word"],
+      ["4-scripts.png", "Slot 5 · Dual Scripts"],
+      ["5-meaning.png", "Slot 6 · Meaning"],
+      ["6-contents.png", "Slot 7 · Contents (Fixed Menu)"],
+      ["7-share.png", "Slot 8 · Share Card"],
+      ["8-progress.png", "Slot 9 · Progress (Fixed Menu)"],
+      ["9-badges.png", "Slot 10 · 35 Goals (Fixed Menu)"],
+    ];
+    const SLIDES_DUO = [
+      ["0-duo.png", "Slot 1 · Open Duo"],
+      ...SLIDES_IPHONE.slice(1),
+    ];
+    const SLIDES_IPAD = [
+      ["0-ipad.png", "Slot 1 · iPad 13\""],
+      ...SLIDES_IPHONE.slice(1),
+    ];
+    const RAW_FIXED = [
+      ["contents-en.png", "Contents (EN) — No Gray Top"],
+      ["progress-en.png", "Progress (EN) — No Gray Top"],
+      ["rewards-en.png", "35 Goals (EN) — No Gray Top"],
+      ["contents-sa.png", "Contents (HI) — No Gray Top"],
+      ["progress-sa.png", "Progress (HI) — No Gray Top"],
+      ["rewards-sa.png", "35 Goals (HI) — No Gray Top"],
+    ];
+
+    function populate(id, base, list, isWide = false) {
+      const el = document.getElementById(id);
+      el.innerHTML = list.map(([file, label], i) => `
+        <div class="shot-card ${isWide ? "wide-shot" : ""}">
+          <img src="${base}/${file}" alt="${label}" loading="lazy" />
+          <div class="shot-meta"><span>${label}</span><b>#${i + 1}</b></div>
+        </div>
+      `).join("");
+    }
+
+    populate("iphone-en", "../app/design/appstore/release-1.2/iphone/en", SLIDES_IPHONE);
+    populate("iphone-hi", "../app/design/appstore/release-1.2/iphone/hi", SLIDES_IPHONE);
+    populate("duo-en", "../app/design/appstore/release-1.2/duo/en", SLIDES_DUO, true);
+    populate("ipad-en", "../app/design/appstore/release-1.2/ipad/en", SLIDES_IPAD, true);
+    populate("raw-fixed", "../app/design/appstore/raw/release/phone", RAW_FIXED);
+
+    document.querySelectorAll("#shotTabs .tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#shotTabs .tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.target;
+        ["iphone-en", "iphone-hi", "duo-en", "ipad-en", "raw-fixed"].forEach((id) => {
+          document.getElementById(id).classList.toggle("panel-hidden", id !== target);
+        });
+      });
+    });
+
+    const lb = document.getElementById("lb");
+    const lbImg = document.getElementById("lbImg");
+    document.addEventListener("click", (e) => {
+      const img = e.target.closest(".shot-card img, .media-card img");
+      if (img) {
+        lbImg.src = img.src;
+        lb.classList.add("open");
+      }
+    });
+    lb.addEventListener("click", () => lb.classList.remove("open"));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") lb.classList.remove("open"); });
+  </script>
+</body>
+</html>

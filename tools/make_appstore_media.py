@@ -728,14 +728,29 @@ def card_panel(card: Image.Image, text: str, size: tuple[int, int] = PANEL,
     """The share card is square and is its own artwork — no phone around it."""
     top_colour, bottom_colour, ink = palette or PANEL_GROUNDS["5-card"]
     panel = textured(size, top_colour, bottom_colour)
+    W, H = size
+    k = scale(panel)
     top = caption(panel, text, ink=ink, devanagari=devanagari)
 
+    # Subtle embossed golden ratha grounding the lower breathing space below the card
+    ratha_src = RAW.parent / "art" / "chariot-silhouette.png"
+    tall = (H / W) > 1.6
+    if ratha_src.exists() and H > W:
+        from PIL import ImageOps
+        gray = Image.open(ratha_src).convert("L")
+        rw = int(W * (0.64 if tall else 0.46))
+        rh = int(rw * gray.height / gray.width)
+        alpha = ImageOps.invert(gray).point(lambda v: 0 if v < 14 else min(255, int(v * 0.24)))
+        alpha = alpha.resize((rw, rh), Image.LANCZOS)
+        gold = Image.new("RGB", (rw, rh), (0xFF, 0xE2, 0x8A))
+        panel.paste(gold, ((W - rw) // 2, H - rh - int((88 if tall else 52) * k)), alpha)
+
     # The square is sized to the space under the caption as well as to the
-    # width, or on a landscape panel it runs off the foot.
-    side = int(min(size[0] * 0.80, (size[1] - top) * 0.82))
+    # width, leaving clear breathing room above the ratha.
+    side = int(min(W * (0.84 if tall else 0.72), (H - top) * (0.72 if tall else 0.60)))
     radius = int(side * 0.06)
-    left = (size[0] - side) // 2
-    top += (size[1] - top - side) // 2           # centred in what is left
+    left = (W - side) // 2
+    top += int((H - top - side) * (0.34 if tall else 0.22 if H > W else 0.5))
 
     drop(panel, (left, top, side, side), radius)
     square = card.resize((side, side), Image.LANCZOS)
@@ -869,26 +884,38 @@ def framed(shot: Image.Image, width: int, corner: float, k: float) -> Image.Imag
 
 def pair_panel(left: Image.Image, right: Image.Image, text: str, size: tuple[int, int],
                palette: tuple, devanagari: bool = False, corner: float = 0.105) -> Image.Image:
-    """Two devices, tilted towards each other, the second a little lower and in
-    front. They meet only at their bezels' edges, so neither covers a line."""
+    """Two devices in a dynamic diagonal stagger — left phone top-left angled
+    outward left, right phone lower-right angled outward right in front, filling
+    the vertical canvas cleanly with balanced breathing room."""
     top_colour, bottom_colour, ink = palette
     panel = textured(size, top_colour, bottom_colour)
     k = scale(panel)
-    top = caption(panel, text, ink=ink, devanagari=devanagari) + int(130 * k)
+    top = caption(panel, text, ink=ink, devanagari=devanagari) + int(105 * k)
     W, H = size
-    width = int(W * (0.47 if H > W else 0.43))
-    # Keep both whole on a landscape panel; a portrait one may run off the foot.
-    if H < W:
+    aspect = H / W
+    if aspect > 1.8:
+        # Tall iPhone portrait: generous diagonal stagger fills full vertical canvas
+        width = int(W * 0.60)
+        specs = ((left, 0.355, 0.0, 4.5), (right, 0.655, 0.165, -4.5))
+    elif aspect > 1.1:
+        # iPad / upright Open Duo portrait
+        width = int(W * 0.56)
+        specs = ((left, 0.34, 0.0, 4.0), (right, 0.66, 0.125, -4.0))
+    else:
+        # Landscape canvas: keep both whole
+        width = int(W * 0.43)
         width = min(width, int((H - top - 60 * k) * left.width / left.height / 1.04))
-    for shot, cx, drop_y, angle in ((left, 0.285, 0, 5), (right, 0.715, 0.035, -5)):
+        specs = ((left, 0.29, 0.0, 4.5), (right, 0.71, 0.04, -4.5))
+
+    for shot, cx, drop_y, angle in specs:
         device = framed(shot, width, corner, k).rotate(angle, expand=True, resample=Image.BICUBIC)
         x = int(W * cx - device.width / 2)
-        y = int(top + H * drop_y - 40 * k)
+        y = int(top + H * drop_y - 36 * k)
         alpha = device.getchannel("A")
         shadow = Image.new("L", size, 0)
-        shadow.paste(alpha.point(lambda v: v * 150 // 255), (x, y + int(26 * k)))
-        shadow = shadow.filter(ImageFilter.GaussianBlur(40 * k))
-        panel.paste(Image.new("RGB", size, (0x3A, 0x14, 0x04)), (0, 0), shadow)
+        shadow.paste(alpha.point(lambda v: v * 165 // 255), (x, y + int(28 * k)))
+        shadow = shadow.filter(ImageFilter.GaussianBlur(44 * k))
+        panel.paste(Image.new("RGB", size, (0x2A, 0x0E, 0x03)), (0, 0), shadow)
         panel.paste(device, (x, y), device)
     return panel
 
@@ -1005,7 +1032,8 @@ def compose_release(devices=("iphone", "ipad", "duo")) -> None:
     video = RELEASE / "video"
     video.mkdir(parents=True, exist_ok=True)
     for name in ("preview.mp4", "preview-ipad.mp4"):
-        shutil.copy2(VIDEO / name, video / name)
+        if (VIDEO / name).exists():
+            shutil.copy2(VIDEO / name, video / name)
 
 
 # ------------------------------------------------------------------ the Mac set
