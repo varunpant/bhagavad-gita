@@ -969,27 +969,27 @@ private struct ShlokaPage: View {
     /// `VerseFit`. A word that cannot wrap and does not fit used to be broken
     /// mid-word with no mark at all.
     private func shloka(measure: CGFloat) -> some View {
+        let effectiveMeasure = theme.hasShlokaSanctuary
+            ? max(120, measure - 2 * ShlokaSanctuaryCard<EmptyView>.horizontalInset(compact: twoPages))
+            : measure
         let fit = VerseFit(
             lines: verse.displayLines(for: language),
             devanagari: isDevanagari,
-            measure: measure,
+            measure: effectiveMeasure,
             scale: fitScale
         )
-        return VStack(spacing: 14) {
-            ForEach(Array(fit.lines.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .font(.shloka(size: fit.size, devanagari: isDevanagari))
-                    .foregroundStyle(theme.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(10)
+        return ShlokaSanctuaryCard(compact: twoPages) {
+            VStack(spacing: 14) {
+                ForEach(Array(fit.lines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(.shloka(size: fit.size, devanagari: isDevanagari))
+                        .foregroundStyle(theme.shlokaInk)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(10)
+                }
             }
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
-        // Nothing on the shloka itself — no glyph before its first line, no
-        // rule under it. Both marked the verse by decorating the one thing on
-        // the page that should carry no decoration; the header's bookmark
-        // fills with the brand ramp instead, which is where the reader put the
-        // mark in the first place.
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Chapter \(verse.chapter), verse \(verse.sutra)")
         .accessibilityValue(Text(spokenShloka))

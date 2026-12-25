@@ -11,7 +11,7 @@ import SwiftUI
 /// Which theme the reader asked for. Distinct from `Theme`, which is the
 /// resolved palette — "System" is a preference, never a palette.
 enum ThemePreference: String, CaseIterable, Identifiable, Sendable {
-    case system, light, sepia, dark
+    case system, light, sepia, vedapuran, dark
 
     var id: String { rawValue }
 
@@ -20,6 +20,7 @@ enum ThemePreference: String, CaseIterable, Identifiable, Sendable {
         case .system: "System"
         case .light: "Light"
         case .sepia: "Sepia"
+        case .vedapuran: "Vedapuran"
         case .dark: "Dark"
         }
     }
@@ -32,7 +33,7 @@ enum ThemePreference: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .system: nil
         case .light, .sepia: .light
-        case .dark: .dark
+        case .vedapuran, .dark: .dark
         }
     }
 
@@ -41,6 +42,7 @@ enum ThemePreference: String, CaseIterable, Identifiable, Sendable {
         case .system: Theme.resolved(for: colorScheme)
         case .light: .light
         case .sepia: .sepia
+        case .vedapuran: .vedapuran
         case .dark: .dark
         }
     }

@@ -21,6 +21,7 @@ extension Theme {
         switch preference {
         case "light": .light
         case "sepia": .sepia
+        case "vedapuran": .vedapuran
         case "dark": .dark
         default: resolved(for: colorScheme)
         }

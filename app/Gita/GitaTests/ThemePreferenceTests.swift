@@ -21,10 +21,22 @@ struct ThemePreferenceTests {
         #expect(ThemePreference.system.pinnedColorScheme == nil)
     }
 
-    @Test(arguments: [(ThemePreference.light, Theme.light), (.sepia, .sepia), (.dark, .dark)])
+    @Test(arguments: [
+        (ThemePreference.light, Theme.light),
+        (.sepia, .sepia),
+        (.vedapuran, .vedapuran),
+        (.dark, .dark),
+    ])
     func chosenThemeIgnoresTheDevice(preference: ThemePreference, theme: Theme) {
         #expect(preference.resolve(for: .light) == theme)
         #expect(preference.resolve(for: .dark) == theme)
         #expect(preference.pinnedColorScheme == theme.colorScheme)
+    }
+
+    @Test func sanctuaryExclusiveToVedapuran() {
+        #expect(Theme.vedapuran.hasShlokaSanctuary)
+        #expect(!Theme.light.hasShlokaSanctuary)
+        #expect(!Theme.sepia.hasShlokaSanctuary)
+        #expect(!Theme.dark.hasShlokaSanctuary)
     }
 }

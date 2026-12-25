@@ -5,14 +5,16 @@
 
 import SwiftUI
 
-/// The four reading themes from specs.md section 9.1.
+/// The reading themes.
 ///
-/// Sepia is a real theme, not a tint on light mode, so the palette cannot ride
-/// on `ColorScheme` alone — it is resolved once and injected through the
-/// environment, and every colour in the app is read from it by role.
+/// Sepia and Vedapuran are real themes, not tints on light/dark mode, so the
+/// palette cannot ride on `ColorScheme` alone — it is resolved once and
+/// injected through the environment, and every colour in the app is read from
+/// it by role.
 enum Theme: String, Sendable {
     case light
     case sepia
+    case vedapuran
     case dark
 
 
@@ -30,6 +32,7 @@ enum Theme: String, Sendable {
         switch self {
         case .light: .white
         case .sepia: Color(hex: 0xF3E9D6)
+        case .vedapuran: Color(hex: 0x5B1616)
         case .dark: .black
         }
     }
@@ -38,6 +41,7 @@ enum Theme: String, Sendable {
         switch self {
         case .light: .white
         case .sepia: Color(hex: 0xFBF3E4)
+        case .vedapuran: Color(hex: 0x471010)
         case .dark: Color(hex: 0x1C1C1E)
         }
     }
@@ -48,6 +52,7 @@ enum Theme: String, Sendable {
         switch self {
         case .light, .dark: .primary
         case .sepia: Color(hex: 0x35291A)
+        case .vedapuran: Color(hex: 0xF5E6C4)
         }
     }
 
@@ -61,6 +66,7 @@ enum Theme: String, Sendable {
         switch self {
         case .light, .dark: Color.primary.opacity(0.62)
         case .sepia: Color(hex: 0x6E5C43)
+        case .vedapuran: Color(hex: 0xD6BE8E)
         }
     }
 
@@ -72,16 +78,18 @@ enum Theme: String, Sendable {
         switch self {
         case .light: Color.black.opacity(0.22)
         case .sepia: Color(hex: 0x35291A).opacity(0.28)
+        case .vedapuran: Color(hex: 0x260707).opacity(0.55)
         case .dark: Color.black.opacity(0.55)
         }
     }
 
-    /// The colour of controls. Monochrome outside Sepia: a "System" theme that
-    /// tinted everything saffron was the whole problem.
+    /// The colour of controls. Monochrome outside Sepia and Vedapuran: a
+    /// "System" theme that tinted everything saffron was the whole problem.
     var accent: Color {
         switch self {
         case .light, .dark: .primary
         case .sepia: Color(hex: 0xB4571A)
+        case .vedapuran: Color(hex: 0xF2CB6E)
         }
     }
 
@@ -102,7 +110,7 @@ enum Theme: String, Sendable {
         switch self {
         case .light: Brand.ramp[0]
         case .dark: Brand.ramp[3]
-        case .sepia: accent
+        case .sepia, .vedapuran: accent
         }
     }
 
@@ -122,6 +130,7 @@ enum Theme: String, Sendable {
         case .light: [Brand.ramp[0], Brand.ramp[1]]
         case .dark:  [Brand.ramp[2], Brand.ramp[3]]
         case .sepia: [accent, accent.opacity(0.78)]
+        case .vedapuran: [Color(hex: 0xF5D47A), Color(hex: 0xC98C28)]
         }
         return LinearGradient(colors: stops, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
@@ -142,6 +151,7 @@ enum Theme: String, Sendable {
         case .light: [Brand.ramp[0], Brand.ramp[2]]
         case .dark:  [Brand.ramp[2], Brand.ramp[0]]
         case .sepia: [accent.opacity(0.78), accent]
+        case .vedapuran: [Color(hex: 0xC98C28), Color(hex: 0xF5D47A)]
         }
         return LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing)
     }
@@ -156,6 +166,7 @@ enum Theme: String, Sendable {
         case .light: Color(hex: 0x3A2306)
         case .dark: .white
         case .sepia: background
+        case .vedapuran: Color(hex: 0x3A1504)
         }
     }
 
@@ -163,7 +174,41 @@ enum Theme: String, Sendable {
         switch self {
         case .light, .dark: Color.secondary.opacity(0.25)
         case .sepia: Color(hex: 0x35291A).opacity(0.15)
+        case .vedapuran: Color(hex: 0xE0B04A).opacity(0.24)
         }
+    }
+
+    /// Ink for the main shloka lines — luminous gold in Vedapuran, primary ink
+    /// everywhere else.
+    var shlokaInk: Color {
+        self == .vedapuran ? Color(hex: 0xF7D884) : textPrimary
+    }
+
+    /// Whether the main shloka sits inside the illuminated golden manuscript
+    /// sanctuary card. True exclusively for Vedapuran; Light, Sepia and Dark
+    /// stay plain.
+    var hasShlokaSanctuary: Bool {
+        self == .vedapuran
+    }
+
+    var sanctuaryBackground: LinearGradient {
+        LinearGradient(
+            colors: [Color(hex: 0x481010), Color(hex: 0x380B0B)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    var sanctuaryBorder: Color {
+        Color(hex: 0xE0B04A).opacity(0.65)
+    }
+
+    var sanctuaryOrnament: Color {
+        Color(hex: 0xF2CB6E)
+    }
+
+    var sanctuaryShadow: Color {
+        Color(hex: 0x180303).opacity(0.50)
     }
 
     /// What to call it on screen. `ThemePreference` names the *choice*,
@@ -172,12 +217,13 @@ enum Theme: String, Sendable {
         switch self {
         case .light: isDevanagari ? "प्रकाश" : "Light"
         case .sepia: isDevanagari ? "सेपिया" : "Sepia"
+        case .vedapuran: isDevanagari ? "वेद पुराण" : "Vedapuran"
         case .dark: isDevanagari ? "अंधकार" : "Dark"
         }
     }
 
     var colorScheme: ColorScheme {
-        self == .dark ? .dark : .light
+        self == .dark || self == .vedapuran ? .dark : .light
     }
 }
 
@@ -206,7 +252,7 @@ extension Theme {
     /// grey: a cold grey track beside a saffron arc reads as two designs, and
     /// what is left to read should look like the same book.
     var track: Color {
-        Brand.ramp[0].opacity(self == .dark ? 0.22 : 0.28)
+        Brand.ramp[0].opacity(colorScheme == .dark ? 0.22 : 0.28)
     }
 
     /// A breath of saffron in the corner, so a surface reads as this app's
@@ -214,7 +260,7 @@ extension Theme {
     /// size, anything stronger is a stain rather than a light.
     var wash: RadialGradient {
         RadialGradient(
-            colors: [Brand.ramp[0].opacity(self == .dark ? 0.16 : 0.11), .clear],
+            colors: [Brand.ramp[0].opacity(colorScheme == .dark ? 0.16 : 0.11), .clear],
             center: .topTrailing,
             startRadius: 0,
             endRadius: 190
